@@ -45,7 +45,7 @@ interface SendItem {
   recipient_first_name?: string | null;
 }
 
-export default (async (req) => {
+export default (async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }

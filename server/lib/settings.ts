@@ -15,8 +15,6 @@ export const SETTINGS: SettingSpec[] = [
   { key: "AISSTREAM_API_KEY", label: "AISStream API anahtarı", help: "Gemi konum verisi (aisstream.io)", kind: "secret" },
   { key: "EQUASIS_EMAIL", label: "Equasis e-posta", help: "Gemi sahibi/işletmeci bilgisi için", kind: "text" },
   { key: "EQUASIS_PASSWORD", label: "Equasis parola", help: "", kind: "secret" },
-  { key: "HUNTER_API_KEY", label: "Hunter.io API anahtarı", help: "Firma e-posta adresleri", kind: "secret" },
-  { key: "APOLLO_API_KEY", label: "Apollo API anahtarı", help: "Firma e-posta adresleri", kind: "secret" },
   { key: "RESEND_API_KEY", label: "Resend API anahtarı", help: "Mail gönderimi ve alarm mailleri", kind: "secret" },
   { key: "ALERT_EMAIL", label: "Alarm e-posta adresi", help: "Yedekleme hatası gibi uyarılar buraya gider", kind: "text" },
   {

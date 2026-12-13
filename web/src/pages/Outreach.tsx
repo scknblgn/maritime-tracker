@@ -315,22 +315,22 @@ const OutreachPage = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+      <main className="wrap py-8 space-y-6 outreach">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Mail className="h-5 w-5 text-primary" />
-            <h2 className="text-lg font-semibold">Mail Gönderim Kuyruğu</h2>
+            <h2 className="text-lg font-semibold">E-posta kuyruğu</h2>
           </div>
           <Badge variant="secondary">{filtered.length} aday</Badge>
           {selectedCount > 0 && (
             <Badge>{selectedCount} seçili</Badge>
           )}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <Input
               placeholder="Ara: gemi, IMO, firma, mail..."
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="w-64"
+              className="w-full sm:w-64"
             />
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
               <SelectTrigger className="w-36">
@@ -350,7 +350,7 @@ const OutreachPage = () => {
               />
               Gönderilmişleri göster
             </label>
-            <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            <Button variant="outline" size="sm" aria-label="Kuyruğu yenile" onClick={load} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             </Button>
             <Button onClick={handleSend} disabled={sending || selectedCount === 0}>
@@ -391,7 +391,7 @@ const OutreachPage = () => {
               ) : filtered.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="text-center py-10 text-muted-foreground">
-                    Gönderilecek aday yok. Önce gemilerin firma bilgilerini zenginleştir.
+                    Bu görünümde kayıtlı e-posta adresi yok.
                   </TableCell>
                 </TableRow>
               ) : (

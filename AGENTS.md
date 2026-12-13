@@ -7,7 +7,7 @@ Bu dosya, bu repoda çalışan yapay zekâ ajanları (Codex, Claude Code vb.) ve
 
 SB Marine için gemi takip ve tanıtım maili aracı:
 - Türkiye sularındaki gemileri AISStream üzerinden 7/24 dinler (`server/lib/ais-collector.ts`).
-- Gemilerin sahip/işletmeci firmalarını Equasis, Hunter ve Apollo ile bulur (`server/functions/enrich-vessel`, `auto-enrich`).
+- Gemilerin sahip/işletmeci firmalarını Equasis ile bulur (`server/functions/enrich-vessel`, `auto-enrich`).
 - Bu firmalara Resend ile tanıtım maili gönderir; abonelikten çıkma ve engel listesi vardır.
 
 Canlı adres: https://tracker.sbmship.com (giriş parolası ile korunur).
@@ -38,7 +38,7 @@ Tanım: `deploy/docker-compose.yml`.
 ya da `.env` dosyası koymayın.
 
 - Sunucu içi parolalar VPS'te otomatik üretilir (`secrets` birimi), repoda yoktur.
-- API anahtarları (Equasis, Hunter, Apollo, Resend, Google Drive token, yedek şifreleme parolası)
+- API anahtarları (Equasis, Resend, Google Drive token, yedek şifreleme parolası)
   sitenin **Ayarlar** (`/admin`) sayfasından girilir ve veritabanındaki `app_settings` tablosunda durur.
   Bu sayfa değerleri asla geri göstermez.
 - Kullanıcıdan anahtarları sohbete yapıştırmasını istemeyin; Ayarlar sayfasına girmesini söyleyin.

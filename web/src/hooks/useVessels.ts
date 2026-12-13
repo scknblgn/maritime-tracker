@@ -94,7 +94,7 @@ function mapVessel(v: VesselRow): TrackedVessel {
 export function useVessels() {
   const [vessels, setVessels] = useState<TrackedVessel[]>([]);
   const [status, setStatus] = useState<ConnectionStatus>("idle");
-  const [vesselCount, setVesselCount] = useState(0);
+  const [updated, setUpdated] = useState<Date>();
   const [loading, setLoading] = useState(true);
 
   const fetchVessels = useCallback(async (silent = false) => {
@@ -108,9 +108,10 @@ export function useVessels() {
       const { data, error } = await supabase
         .from("vessels")
         .select("*")
-        .order("last_seen_at", { ascending: false })
+        .order("last_seen_at", { ascending: false }).order("mmsi")
         .range(from, from + PAGE - 1);
-      if (error) {
+      if (error || !Array.isArray(data)) {
+        setStatus("error");
         console.error("Vessels fetch error:", error);
         setLoading(false);
         return false;
@@ -122,7 +123,8 @@ export function useVessels() {
 
     const mapped = all.map(mapVessel);
     setVessels(mapped);
-    setVesselCount(mapped.length);
+    setUpdated(new Date());
+    setStatus("done");
     setLoading(false);
     return true;
   }, []);
@@ -140,16 +142,5 @@ export function useVessels() {
     return () => clearInterval(t);
   }, [fetchVessels]);
 
-  const hourAgo = Date.now() - 3600_000;
-  const messageCount = vessels.filter((v) => v.lastUpdate && new Date(v.lastUpdate).getTime() > hourAgo).length;
-
-  return {
-    vessels,
-    status,
-    vesselCount,
-    loading,
-    messageCount,
-    startCollection,
-    refreshVessels: () => fetchVessels(true),
-  };
+  return {vessels, status, updated, loading, startCollection};
 }

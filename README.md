@@ -27,7 +27,7 @@ Adres: https://tracker.sbmship.com (parola ile korunur)
 
 ## Ayarlar
 
-API anahtarları (Equasis, Hunter, Apollo, Resend, Google Drive) ve otomatik işler
+API anahtarları (Equasis, Resend, Google Drive) ve otomatik işler
 sitedeki **Ayarlar** sayfasından girilir. Değerler sadece sunucudaki veritabanında durur.
 
 İlk açılışta giriş parolası yoktur: sunucu loglarındaki 6 haneli kurulum koduyla parola belirlenir.

@@ -1,5 +1,3 @@
-// Vessel enrichment: IMO -> Equasis (owner/manager) -> web search -> Hunter.io (emails)
-// v3 - fixed login URL/form fields based on working reference implementation
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 import { withEquasisAccount, isQuotaHtml } from "../_shared/equasis-accounts.ts";
 
@@ -16,8 +14,6 @@ const FETCH_TIMEOUT_MS = {
   equasisSearch: 10000,
   equasisShip: 12000,
   vesselFinder: 8000,
-  duckDuckGo: 8000,
-  hunter: 10000,
 } as const;
 
 async function fetchWithTimeout(
@@ -54,8 +50,6 @@ interface EnrichResult {
   manager?: string;
   doc_company?: string;
   owner_country?: string;
-  company_website?: string;
-  emails?: Array<{ value: string; type?: string; confidence?: number; first_name?: string; last_name?: string; position?: string }>;
   enrichment_status: "ok" | "partial" | "error";
   enrichment_error?: string;
 }
@@ -542,91 +536,6 @@ async function equasisFetchShip(imo: string, cookie: string, debug = false): Pro
   return result;
 }
 
-// ---------- Apollo company search to find company domain ----------
-const DOMAIN_BLACKLIST = [
-  "facebook.com", "linkedin.com", "twitter.com", "x.com",
-  "marinetraffic.com", "vesselfinder.com", "equasis.org",
-  "wikipedia.org", "youtube.com", "instagram.com",
-  "duckduckgo.com", "html.duckduckgo.com", "duck.com",
-  "google.com", "bing.com",
-  "ups.com", "fedex.com", "dhl.com", "usps.com", "tnt.com",
-  "aramex.com", "gls-group.com",
-];
-
-async function findCompanyWebsite(companyName: string, apiKey?: string): Promise<string | null> {
-  const clean = (companyName || "").trim();
-  if (!clean) return null;
-  if (/^(unknown|n\/a|na|none|null|-)$/i.test(clean)) {
-    console.log(`[Apollo org] skip generic company name: "${clean}"`);
-    return null;
-  }
-  if (clean.replace(/[^a-z0-9]/gi, "").length < 4) {
-    console.log(`[Apollo org] skip too-short company name: "${clean}"`);
-    return null;
-  }
-  if (!apiKey) {
-    console.warn("[Apollo org] APOLLO_API_KEY yok — domain aranamadı");
-    return null;
-  }
-
-  try {
-    const url = new URL("https://api.apollo.io/api/v1/mixed_companies/search");
-    url.search = new URLSearchParams({
-      q_organization_name: clean,
-      per_page: "5",
-      page: "1",
-    }).toString();
-
-    const res = await fetchWithTimeout(
-      url.toString(),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-cache",
-          "accept": "application/json",
-          "X-Api-Key": apiKey,
-        },
-      },
-      FETCH_TIMEOUT_MS.hunter,
-      `Apollo company search ${clean}`,
-    );
-    if (!res.ok) {
-      const text = await res.text();
-      console.error(`[Apollo org] ${res.status}: ${text.slice(0, 200)}`);
-      return null;
-    }
-    const json = await res.json();
-    const orgs: any[] = json.organizations || json.accounts || [];
-    console.log(`[Apollo org] "${clean}" → ${orgs.length} org`);
-
-    const tokens = clean.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4);
-    for (const org of orgs) {
-      const raw = org.primary_domain || org.website_url || "";
-      if (!raw) continue;
-      let host = String(raw).replace(/^https?:\/\//, "").split("/")[0].replace(/^www\./, "").toLowerCase();
-      if (!host.includes(".")) continue;
-      if (DOMAIN_BLACKLIST.some(b => host === b || host.endsWith("." + b))) {
-        console.log(`[Apollo org] blacklisted host: ${host}`);
-        continue;
-      }
-      const orgName = String(org.name || "").toLowerCase();
-      const hostBase = host.split(".")[0];
-      const nameMatch = tokens.some(t => orgName.includes(t) || hostBase.includes(t.slice(0, 4)) || t.includes(hostBase.slice(0, 4)));
-      if (tokens.length > 0 && !nameMatch) {
-        console.log(`[Apollo org] "${host}" (${org.name}) firma adıyla eşleşmedi — atlandı`);
-        continue;
-      }
-      console.log(`[Apollo org] domain bulundu: ${host} (${org.name})`);
-      return host;
-    }
-    return null;
-  } catch (e) {
-    console.error("[Apollo org] error:", e);
-    return null;
-  }
-}
-
 
 // ---------- MMSI -> IMO resolution (multiple sources) ----------
 
@@ -733,122 +642,12 @@ async function resolveImoFromMmsi(mmsi: string, aisApiKey?: string): Promise<{ i
   return null;
 }
 
-// ---------- Hunter.io domain search ----------
-async function hunterDomainSearch(domain: string, apiKey: string) {
-  const url = `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=10&api_key=${apiKey}`;
-  const res = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS.hunter, `Hunter domain search ${domain}`);
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Hunter ${res.status}: ${text.slice(0, 200)}`);
-  }
-  const json = await res.json();
-  return json.data?.emails || [];
-}
-
-// ---------- Apollo.io people search by domain ----------
-// Hunter limit/credit dolduğunda fallback. Denizcilik-ilgili pozisyonları arar.
-const APOLLO_TITLES = [
-  "chartering", "operations manager", "operations director",
-  "crewing manager", "crew manager", "DPA",
-  "technical manager", "technical superintendent",
-  "purchasing manager", "procurement manager", "supply",
-  "fleet manager", "marine manager",
-];
-
-async function apolloPeopleSearch(domain: string, apiKey: string) {
-  // 1) Search: kişileri ve Apollo id'lerini bul (bu endpoint email DÖNMEZ — docs onaylar)
-  const searchUrl = "https://api.apollo.io/api/v1/mixed_people/api_search";
-  const searchBody = {
-    q_organization_domains_list: [domain],
-    person_titles: APOLLO_TITLES,
-    page: 1,
-    per_page: 10,
-  };
-  const sRes = await fetchWithTimeout(
-    searchUrl,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-cache",
-        "accept": "application/json",
-        "X-Api-Key": apiKey,
-      },
-      body: JSON.stringify(searchBody),
-    },
-    FETCH_TIMEOUT_MS.hunter,
-    `Apollo people search ${domain}`,
-  );
-  if (!sRes.ok) {
-    const text = await sRes.text();
-    throw new Error(`Apollo search ${sRes.status}: ${text.slice(0, 200)}`);
-  }
-  const sJson = await sRes.json();
-  const people: any[] = sJson.people || sJson.contacts || [];
-  console.log(`[Apollo] search domain=${domain} total_entries=${sJson.total_entries ?? "?"} returned=${people.length}`);
-  if (people.length === 0) return [];
-
-  // 2) Bulk match: id'lerle e-postaları açığa çıkar (reveal_personal_emails kişisel hesap krediyse iş görür;
-  //    iş e-postası için ek param gerekmez, "email" alanı varsayılan olarak döner)
-  // Sadece iş maili istiyoruz — reveal_personal_emails ve reveal_phone_number KAPALI (ekstra kredi yemesin)
-  const matchUrl = "https://api.apollo.io/api/v1/people/bulk_match";
-  const details = people.slice(0, 10).map((p) => ({
-    id: p.id,
-    first_name: p.first_name,
-    last_name: p.last_name,
-    organization_name: p.organization?.name,
-    domain,
-  }));
-  const mRes = await fetchWithTimeout(
-    matchUrl,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-cache",
-        "accept": "application/json",
-        "X-Api-Key": apiKey,
-      },
-      body: JSON.stringify({ details }),
-    },
-    FETCH_TIMEOUT_MS.hunter,
-    `Apollo bulk_match ${domain}`,
-  );
-  if (!mRes.ok) {
-    const text = await mRes.text();
-    throw new Error(`Apollo match ${mRes.status}: ${text.slice(0, 200)}`);
-  }
-  const mJson = await mRes.json();
-  const matched: any[] = mJson.matches || mJson.people || [];
-  return matched
-    .map((p: any) => {
-      const emailRaw = p.email || p.contact?.email;
-      const status = p.email_status || p.contact?.email_status;
-      return {
-        value: emailRaw,
-        type: "work" as const,
-        confidence: status === "verified" ? 95 : status === "likely_to_engage" ? 80 : 60,
-        first_name: p.first_name,
-        last_name: p.last_name,
-        position: p.title,
-      };
-    })
-    .filter((e: any) =>
-      e.value &&
-      typeof e.value === "string" &&
-      !/email_not_unlocked|locked/i.test(e.value) &&
-      e.value.includes("@"),
-    );
-}
-
-export default (async (req) => {
+export default (async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     // Equasis credentials are read by withEquasisAccount (supports rotation across EQUASIS_EMAIL / EQUASIS_EMAIL_2 ...).
-    const HUNTER_KEY = Deno.env.get("HUNTER_API_KEY");
-    const APOLLO_KEY = Deno.env.get("APOLLO_API_KEY");
     const AIS_KEY = Deno.env.get("AISSTREAM_API_KEY");
 
     if (!SUPABASE_URL || !SERVICE_KEY) {
@@ -951,120 +750,6 @@ export default (async (req) => {
       console.log(`[NVOCC filter] vessel skipped — company looks like forwarder/nvocc: ${companyForCheck}`);
       result.enrichment_status = "error";
       result.enrichment_error = `NVOCC/Forwarder filtresi: ${companyForCheck}`;
-      result.emails = [];
-      result.company_website = undefined;
-    }
-
-    // 2. Find website (Apollo company search — DuckDuckGo kaldırıldı)
-    const company = result.manager || result.owner;
-    if (company && result.enrichment_status !== "error") {
-      try {
-        const domain = await findCompanyWebsite(company, APOLLO_KEY);
-        if (domain) result.company_website = domain;
-      } catch (e) {
-        console.error("[Web search]", e);
-      }
-    }
-
-    // 3. Apollo (tek mail kaynağı — Hunter devre dışı)
-    if (result.company_website && result.enrichment_status !== "error") {
-      let apolloErr: string | null = null;
-      let apolloFound = 0;
-      const emails: any[] = [];
-      if (APOLLO_KEY) {
-        try {
-          const apolloEmails = await apolloPeopleSearch(result.company_website, APOLLO_KEY);
-          apolloFound = apolloEmails.length;
-          if (apolloEmails.length > 0) {
-            console.log(`[Apollo] found ${apolloEmails.length} contact(s) for ${result.company_website}`);
-            for (const ae of apolloEmails) emails.push(ae);
-          }
-        } catch (e) {
-          console.error("[Apollo]", e);
-          apolloErr = e instanceof Error ? e.message : String(e);
-        }
-      } else {
-        apolloErr = "APOLLO_API_KEY tanımlı değil";
-      }
-      result.emails = emails;
-
-      if (emails.length === 0) {
-        const msg = apolloErr
-          ? `Apollo: ${apolloErr}`
-          : "Apollo: bu domain için kişi bulunamadı";
-        const prevErr = result.enrichment_error ? result.enrichment_error + " | " : "";
-        result.enrichment_error = prevErr + msg;
-        if (result.enrichment_status === "ok") result.enrichment_status = "partial";
-      }
-    }
-
-    // 3a. Junk/irrelevant domain blacklist — Apollo bazen gemi sahibi olarak
-    // alakasız tüketici brandları döndürüyor (DuckDuckGo, Outerknown vb.).
-    // Bu domain'lerden gelen kişileri komple at.
-    const JUNK_DOMAINS = new Set<string>([
-      "duckduckgo.com",
-      "outerknown.com",
-      "gmail.com",
-      "yahoo.com",
-      "hotmail.com",
-      "outlook.com",
-      "icloud.com",
-      "aol.com",
-      "protonmail.com",
-      "mail.ru",
-      "yandex.com",
-      "yandex.ru",
-      "qq.com",
-      "163.com",
-      "126.com",
-    ]);
-    if (result.emails && result.emails.length > 0) {
-      const before = result.emails.length;
-      result.emails = result.emails.filter((e) => {
-        const addr = String(e.value || "").toLowerCase().trim();
-        const dom = addr.split("@")[1];
-        return dom && !JUNK_DOMAINS.has(dom);
-      });
-      const removed = before - result.emails.length;
-      if (removed > 0) {
-        console.log(`[junk-domain] removed ${removed} junk-domain email(s) from enrichment result`);
-      }
-      if (result.emails.length === 0) {
-        const msg = "Tüm Apollo sonuçları junk/irrelevant domainlerdi (örn. duckduckgo.com)";
-        const prevErr = result.enrichment_error ? result.enrichment_error + " | " : "";
-        result.enrichment_error = prevErr + msg;
-        if (result.enrichment_status === "ok") result.enrichment_status = "partial";
-      }
-    }
-
-    // 3b. Suppression listesi'ndeki adres/domainleri emails'ten temizle
-    if (result.emails && result.emails.length > 0) {
-      try {
-        const { data: supRows } = await supabase
-          .from("email_suppression")
-          .select("email, domain");
-        const supEmails = new Set<string>();
-        const supDomains = new Set<string>();
-        for (const r of supRows ?? []) {
-          if (r.email) supEmails.add(String(r.email).toLowerCase().trim());
-          if (r.domain) supDomains.add(String(r.domain).toLowerCase().trim());
-        }
-        const before = result.emails.length;
-        result.emails = result.emails.filter((e) => {
-          const addr = String(e.value || "").toLowerCase().trim();
-          if (!addr) return false;
-          if (supEmails.has(addr)) return false;
-          const dom = addr.split("@")[1];
-          if (dom && supDomains.has(dom)) return false;
-          return true;
-        });
-        const removed = before - result.emails.length;
-        if (removed > 0) {
-          console.log(`[suppression] removed ${removed} suppressed email(s) from enrichment result`);
-        }
-      } catch (e) {
-        console.warn("[suppression] filter error:", e);
-      }
     }
 
     // 4. Save to DB
@@ -1074,8 +759,6 @@ export default (async (req) => {
       manager: result.manager ?? null,
       doc_company: result.doc_company ?? null,
       owner_country: result.owner_country ?? null,
-      company_website: result.company_website ?? null,
-      emails: result.emails ?? null,
       enrichment_status: result.enrichment_status,
       enrichment_error: result.enrichment_error ?? null,
       enriched_at: new Date().toISOString(),

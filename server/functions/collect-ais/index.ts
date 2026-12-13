@@ -9,33 +9,12 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const TURKEY_BBOX: [[number, number], [number, number]] = [
-  [35.5, 25.5],
-  [46.5, 45.0],
-];
-
-const COLLECT_DURATION_MS = 50_000;
-const FLUSH_INTERVAL_MS = 10_000;
-
-interface PendingVessel {
-  mmsi: string;
-  name?: string;
-  imo?: string;
-  call_sign?: string;
-  ship_type?: number;
-  destination?: string;
-  eta?: string;
-  last_seen_at: string;
-}
-
 interface EnrichResult {
   imo: string;
   owner?: string;
   manager?: string;
   doc_company?: string;
   owner_country?: string;
-  company_website?: string;
-  emails?: Array<{ value: string; type?: string; confidence?: number; first_name?: string; last_name?: string; position?: string }>;
   enrichment_status: "ok" | "partial" | "error";
   enrichment_error?: string;
 }
@@ -130,39 +109,6 @@ async function equasisFetchShip(imo: string, cookie: string): Promise<Partial<En
   return result;
 }
 
-async function findCompanyWebsite(companyName: string): Promise<string | null> {
-  const query = encodeURIComponent(`${companyName} shipping official site`);
-  try {
-    const res = await fetch(`https://html.duckduckgo.com/html/?q=${query}`, {
-      headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" },
-    });
-    const html = await res.text();
-    const match = html.match(/<a[^>]+class="result__a"[^>]+href="([^"]+)"/);
-    if (!match) return null;
-    let url = match[1];
-    const redirect = url.match(/[?&]uddg=([^&]+)/);
-    if (redirect) url = decodeURIComponent(redirect[1]);
-    const parsed = new URL(url);
-    const blacklist = ["facebook.com", "linkedin.com", "twitter.com", "x.com", "marinetraffic.com", "vesselfinder.com", "equasis.org", "wikipedia.org", "youtube.com", "instagram.com"];
-    if (blacklist.some((host) => parsed.hostname.includes(host))) return null;
-    return parsed.hostname.replace(/^www\./, "");
-  } catch (e) {
-    console.error("[DDG] error:", e);
-    return null;
-  }
-}
-
-async function hunterDomainSearch(domain: string, apiKey: string) {
-  const url = `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&limit=10&api_key=${apiKey}`;
-  const res = await fetch(url);
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Hunter ${res.status}: ${text.slice(0, 200)}`);
-  }
-  const json = await res.json();
-  return json.data?.emails || [];
-}
-
 async function handleEnrichVessel(body: any, supabaseUrl: string, serviceKey: string) {
   const imo = String(body?.imo || "").trim();
   const mmsi = body?.mmsi ? String(body.mmsi).trim() : undefined;
@@ -172,7 +118,6 @@ async function handleEnrichVessel(body: any, supabaseUrl: string, serviceKey: st
     return jsonResponse({ enrichment_status: "error", enrichment_error: "Provide valid IMO or MMSI" }, 400);
   }
 
-  const hunterKey = Deno.env.get("HUNTER_API_KEY");
   const supabase = createClient(supabaseUrl, serviceKey);
   const result: EnrichResult = { imo: hasValidImo ? imo : "", enrichment_status: "ok" };
 
@@ -196,38 +141,11 @@ async function handleEnrichVessel(body: any, supabaseUrl: string, serviceKey: st
     result.enrichment_error = `Equasis: ${e instanceof Error ? e.message : String(e)}`;
   }
 
-  const company = result.manager || result.owner;
-  if (company) {
-    const domain = await findCompanyWebsite(company);
-    if (domain) result.company_website = domain;
-  }
-
-  if (result.company_website && hunterKey) {
-    try {
-      const emails = await hunterDomainSearch(result.company_website, hunterKey);
-      result.emails = emails.map((email: any) => ({
-        value: email.value,
-        type: email.type,
-        confidence: email.confidence,
-        first_name: email.first_name,
-        last_name: email.last_name,
-        position: email.position,
-      }));
-    } catch (e) {
-      console.error("[Hunter]", e);
-      const previous = result.enrichment_error ? `${result.enrichment_error} | ` : "";
-      result.enrichment_error = `${previous}Hunter: ${e instanceof Error ? e.message : String(e)}`;
-      if (result.enrichment_status === "ok") result.enrichment_status = "partial";
-    }
-  }
-
   const updates = {
     owner: result.owner ?? null,
     manager: result.manager ?? null,
     doc_company: result.doc_company ?? null,
     owner_country: result.owner_country ?? null,
-    company_website: result.company_website ?? null,
-    emails: result.emails ?? null,
     enrichment_status: result.enrichment_status,
     enrichment_error: result.enrichment_error ?? null,
     enriched_at: new Date().toISOString(),
@@ -247,7 +165,7 @@ async function handleEnrichVessel(body: any, supabaseUrl: string, serviceKey: st
   return jsonResponse(result);
 }
 
-export default (async (req) => {
+export default (async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   let body: any = null;
@@ -272,124 +190,4 @@ export default (async (req) => {
   // VPS sürümü: AIS verisi ais-collector.ts tarafından 7/24 toplanıyor.
   // Bu uç nokta artık sadece zenginleştirme yedeği olarak kullanılıyor.
   return jsonResponse({ ok: true, collector: "continuous", hasKey: !!AIS_KEY });
-
-  const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
-  const pending = new Map<string, PendingVessel>();
-  let messageCount = 0;
-  let savedCount = 0;
-
-  const flush = async () => {
-    if (pending.size === 0) return 0;
-    const items = Array.from(pending.values());
-    pending.clear();
-    const { error } = await supabase
-      .from("vessels")
-      .upsert(items, { onConflict: "mmsi" });
-    if (error) {
-      console.error("[Flush] error:", error.message);
-      return 0;
-    }
-    savedCount += items.length;
-    return items.length;
-  };
-
-  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { error: delErr, count: delCount } = await supabase
-    .from("vessels")
-    .delete({ count: "exact" })
-    .lt("last_seen_at", cutoff);
-  if (delErr) console.error("[Cleanup] error:", delErr.message);
-  else console.log(`[Cleanup] deleted ${delCount ?? 0} old vessels`);
-
-  const result = await new Promise<{ messages: number; saved: number }>((resolve) => {
-    let ws: WebSocket;
-    let flushTimer: number | undefined;
-    let stopTimer: number | undefined;
-    let resolved = false;
-
-    const finish = async () => {
-      if (resolved) return;
-      resolved = true;
-      if (flushTimer) clearInterval(flushTimer);
-      if (stopTimer) clearTimeout(stopTimer);
-      try { ws?.close(); } catch (_) { /* ignore */ }
-      await flush();
-      resolve({ messages: messageCount, saved: savedCount });
-    };
-
-    try {
-      ws = new WebSocket("wss://stream.aisstream.io/v0/stream");
-    } catch (e) {
-      console.error("[WS] connect threw:", e);
-      resolved = true;
-      resolve({ messages: 0, saved: 0 });
-      return;
-    }
-
-    ws.onopen = () => {
-      console.log("[WS] connected, subscribing...");
-      ws.send(JSON.stringify({
-        APIkey: AIS_KEY,
-        BoundingBoxes: [TURKEY_BBOX],
-        FilterMessageTypes: ["PositionReport", "ShipStaticData"],
-      }));
-      flushTimer = setInterval(() => { flush(); }, FLUSH_INTERVAL_MS) as unknown as number;
-      stopTimer = setTimeout(finish, COLLECT_DURATION_MS) as unknown as number;
-    };
-
-    ws.binaryType = "arraybuffer";
-    ws.onmessage = async (event) => {
-      try {
-        let raw: string;
-        const data = event.data;
-        if (typeof data === "string") {
-          raw = data;
-        } else if (data instanceof ArrayBuffer) {
-          raw = new TextDecoder().decode(new Uint8Array(data));
-        } else if (data instanceof Blob) {
-          raw = await data.text();
-        } else {
-          raw = String(data);
-        }
-        const msg = JSON.parse(raw);
-        messageCount++;
-        const mmsi = msg.MetaData?.MMSI_String || String(msg.MetaData?.MMSI || "");
-        if (!mmsi) return;
-
-        const existing = pending.get(mmsi) ?? {
-          mmsi,
-          last_seen_at: new Date().toISOString(),
-        };
-
-        const name = msg.MetaData?.ShipName?.trim();
-        if (name) existing.name = name;
-        existing.last_seen_at = msg.MetaData?.time_utc
-          ? new Date(msg.MetaData.time_utc).toISOString()
-          : new Date().toISOString();
-
-        const sd = msg.Message?.ShipStaticData;
-        if (sd) {
-          if (sd.ImoNumber) existing.imo = String(sd.ImoNumber);
-          if (sd.CallSign?.trim()) existing.call_sign = sd.CallSign.trim();
-          if (typeof sd.Type === "number") existing.ship_type = sd.Type;
-          if (sd.Destination?.trim()) existing.destination = sd.Destination.trim();
-          if (sd.Eta) existing.eta = JSON.stringify(sd.Eta);
-        }
-
-        pending.set(mmsi, existing);
-      } catch (e) {
-        console.error("[WS] parse error:", e);
-      }
-    };
-
-    ws.onerror = (e) => console.error("[WS] error:", e);
-    ws.onclose = () => { console.log("[WS] closed"); finish(); };
-  });
-
-  return jsonResponse({
-    ok: true,
-    messages: result.messages,
-    saved: result.saved,
-    cleaned: delCount ?? 0,
-  });
 });

@@ -96,7 +96,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
       if (needsFallback) {
         console.log("[enrich] enrich-vessel başarısız, collect-ais fallback deneniyor", { error, data });
         const fallback = await supabase.functions.invoke("collect-ais", {
-          body: { action: "enrich-vessel", imo: normalizedImo, mmsi: normalizedMmsi, name: vessel.name },
+          body: { action: "enrich-vessel", imo: effectiveImo, mmsi: normalizedMmsi, name: vessel.name },
         });
 
         if (fallback.error) {
@@ -121,7 +121,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
       const d = data as any;
       const status = d?.enrichment_status;
       if (status === "ok") {
-        toast({ title: "✓ Bilgi alındı", description: "Şirket ve mail bilgileri güncellendi." });
+        toast({ title: "✓ Bilgi alındı", description: "Equasis firma bilgileri güncellendi." });
       } else if (status === "partial") {
         toast({
           title: "Kısmi başarı",
@@ -167,11 +167,11 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="w-[94vw] max-w-2xl break-words max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5 text-ocean" />
-            {vessel.name || "Gemi"} — Firma & Mail
+            {vessel.name || "Gemi"} — Firma bilgileri
           </DialogTitle>
           <DialogDescription>
             IMO: <span className="font-mono">{vessel.imo || "—"}</span> · MMSI: <span className="font-mono">{vessel.mmsi}</span>
@@ -229,9 +229,9 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
               <Building2 className="h-4 w-4" /> Şirketler (Equasis)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
-              <InfoBox label="Registered Owner" value={vessel.owner} sub={vessel.ownerCountry} />
-              <InfoBox label="Ship Manager" value={vessel.manager} />
-              <InfoBox label="DOC Company" value={vessel.docCompany} />
+              <InfoBox label="Kayıtlı armatör" value={vessel.owner} sub={vessel.ownerCountry} />
+              <InfoBox label="İşletmeci" value={vessel.manager} />
+              <InfoBox label="DOC şirketi" value={vessel.docCompany} />
             </div>
           </div>
 
@@ -306,7 +306,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {hasData ? "Bu domain için mail bulunamadı (Apollo)." : "Henüz sorgulanmadı."}
+                Kayıtlı e-posta adresi yok.
               </p>
             )}
             <p className="text-[10px] text-muted-foreground mt-2">

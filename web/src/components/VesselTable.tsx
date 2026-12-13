@@ -1,4 +1,4 @@
-import { Ship, Clock, Search, X, ArrowUpDown, ArrowUp, ArrowDown, Filter, Anchor, ExternalLink, Building2 } from "lucide-react";
+import { Ship, Search, X, ArrowUpDown, ArrowUp, ArrowDown, Filter, Anchor, ExternalLink, Building2 } from "lucide-react";
 import { getFlagFromMMSI } from "@/lib/midFlags";
 import CompanyEnrichmentDialog from "@/components/CompanyEnrichmentDialog";
 import {
@@ -119,7 +119,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       v.imo?.toLowerCase().includes(q) ||
       v.callSign?.toLowerCase().includes(q) ||
       v.destination?.toLowerCase().includes(q) ||
-      v.shipType?.toLowerCase().includes(q)
+      [v.shipType,v.owner,v.manager,v.docCompany].some(value=>value?.toLowerCase().includes(q))
     );
   }, [typeFiltered, search]);
 
@@ -137,7 +137,8 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
   }, [filtered, sortKey, sortDir]);
 
   const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
-  const paged = sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const current = Math.min(page, Math.max(0,totalPages-1));
+  const paged = sorted.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
 
   const handleSearch = (value: string) => {
     setSearch(value);
@@ -147,12 +148,12 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
   const sortableHead = (label: string, key: SortKey) => (
     <TableHead
       className="font-semibold text-xs uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors"
-      onClick={() => handleSort(key)}
+      aria-sort={sortKey===key?(sortDir==="asc"?"ascending":"descending"):"none"}
     >
-      <span className="inline-flex items-center">
+      <button onClick={()=>handleSort(key)} className="inline-flex items-center">
         {label}
         <SortIcon col={key} />
-      </span>
+      </button>
     </TableHead>
   );
 
@@ -166,36 +167,21 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
   );
 
   return (
-    <div className="bg-card border border-border rounded-xl overflow-hidden shadow-sm flex flex-col">
-      <div className="px-5 py-4 border-b border-border flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Ship className="h-5 w-5 text-ocean" />
-            <h2 className="font-semibold text-base">
-              {onlyTurkey ? "Türkiye Varışlı Gemiler" : "Tüm Ticari Gemiler"}
-            </h2>
-            <Badge variant="secondary" className="text-xs font-mono">
-              {filtered.length}
-            </Badge>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Clock className="h-3.5 w-3.5" />
-            <span>Canlı veri</span>
-          </div>
-        </div>
-
-        <div className="flex gap-2 items-center">
+    <div className="fleet">
+      <div className="tools">
+        <h2>{onlyTurkey ? "Türkiye varışlı" : "Gemi listesi"} <span>{filtered.length}</span></h2>
+        <div className="controls">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="IMO, MMSI, gemi adı, varış veya tip ile filtrele..."
+              aria-label="Gemi ara" placeholder="Gemi, IMO, MMSI veya firma ara"
               value={search}
               onChange={(e) => handleSearch(e.target.value)}
               className="pl-9 pr-9 text-sm"
             />
             {search && (
               <button
-                onClick={() => handleSearch("")}
+                aria-label="Aramayı temizle" onClick={() => handleSearch("")}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -205,13 +191,13 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
 
           {/* Turkey destination toggle */}
           <Button
-            variant={onlyTurkey ? "default" : "outline"}
+            aria-pressed={onlyTurkey} variant={onlyTurkey ? "default" : "outline"}
             size="sm"
             className="gap-1.5 shrink-0"
             onClick={() => { setOnlyTurkey(v => !v); setPage(0); }}
           >
             <Anchor className="h-4 w-4" />
-            🇹🇷 Türkiye
+            Türkiye
             <Badge variant={onlyTurkey ? "secondary" : "outline"} className="text-[10px] px-1.5 py-0 min-w-0">
               {turkeyCount}
             </Badge>
@@ -222,7 +208,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="gap-1.5 shrink-0">
                 <Filter className="h-4 w-4" />
-                Tip
+                Gemi tipi
                 {activeFilterCount > 0 && (
                   <Badge variant="default" className="text-[10px] px-1.5 py-0 min-w-0">
                     {activeFilterCount}
@@ -257,30 +243,25 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
         </div>
       </div>
 
-      <div className="w-full overflow-x-hidden">
-        <Table className="w-full table-fixed text-sm">
-          <colgroup>
-            <col className="w-10" />
-            <col />
-            <col className="w-[96px]" />
-            <col className="w-[104px]" />
-            <col className="w-[120px]" />
-            <col className="w-[180px]" />
-            <col className="w-[88px]" />
-            <col className="w-[96px]" />
-            <col className="w-[160px]" />
-          </colgroup>
+      <div className="mobile-sort">Sırala
+        <select aria-label="Sıralama" value={sortKey} onChange={e=>handleSort(e.target.value as SortKey)}>
+          {Object.entries({lastUpdate:"Son sinyal",name:"Gemi adı",imo:"IMO",mmsi:"MMSI",shipType:"Tip",destination:"Varış",eta:"ETA"}).map(([k,n])=><option value={k} key={k}>{n}</option>)}
+        </select>
+        <button aria-label="Sıralamayı ters çevir" onClick={()=>handleSort(sortKey)}><SortIcon col={sortKey}/></button>
+      </div>
+      <div>
+        <Table className="ships">
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="font-semibold text-xs uppercase tracking-wider px-2">Bayrak</TableHead>
+              <TableHead className="font-semibold text-xs uppercase tracking-wider px-2"><span className="sr-only">Bayrak</span></TableHead>
               {sortableHead("Gemi Adı", "name")}
               {sortableHead("IMO", "imo")}
               {sortableHead("MMSI", "mmsi")}
               {sortableHead("Tip", "shipType")}
               {sortableHead("Varış", "destination")}
               {sortableHead("ETA", "eta")}
-              {sortableHead("Güncelleme", "lastUpdate")}
-              <TableHead className="font-semibold text-xs uppercase tracking-wider text-right px-2">Linkler</TableHead>
+              {sortableHead("Son sinyal", "lastUpdate")}
+              <TableHead className="font-semibold text-xs uppercase tracking-wider text-right px-2">Detay</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -295,19 +276,19 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                 ? `https://www.equasis.org/EquasisWeb/restricted/ShipInfo?fs=Search&P_IMO=${vessel.imo}`
                 : null;
               return (
-                <TableRow key={vessel.mmsi} className="group cursor-pointer hover:bg-ocean-light/30 transition-colors">
+                <TableRow key={vessel.mmsi} onClick={()=>setEnrichVessel(vessel)} className="group cursor-pointer hover:bg-ocean-light/30 transition-colors">
                   <TableCell className="text-lg leading-none px-2" title={flag?.name || "Bilinmiyor"}>
                     {flag?.emoji || "🏳️"}
                   </TableCell>
                   <TableCell className="font-semibold truncate" title={vessel.name || ""}>
-                    {vessel.name || "—"}
+                    <button className="truncate max-w-full" onClick={()=>setEnrichVessel(vessel)}>{vessel.name || vessel.mmsi}</button>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
                     {hasImo ? vessel.imo : "—"}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">{vessel.mmsi}</TableCell>
                   <TableCell className="truncate">
-                    <Badge variant="outline" className="text-[10px] truncate max-w-full" title={vessel.shipType}>
+                    <Badge variant="outline" className="text-[10px] truncate max-w-full" data-type={Math.floor(vessel.type/10)} title={vessel.shipType}>
                       {vessel.shipType}
                     </Badge>
                   </TableCell>
@@ -319,7 +300,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground truncate">{vessel.eta || "—"}</TableCell>
                   <TableCell className="text-xs text-muted-foreground truncate">
-                    {vessel.lastUpdate ? new Date(vessel.lastUpdate).toLocaleTimeString("tr-TR") : "—"}
+                    {vessel.lastUpdate ? new Date(vessel.lastUpdate).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—"}
                   </TableCell>
                   <TableCell className="text-right px-2">
                     <div className="inline-flex items-center gap-1 justify-end">
@@ -347,15 +328,9 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                       )}
                       <button
                         onClick={(e) => { e.stopPropagation(); setEnrichVessel(vessel); }}
-                        title={vessel.enrichedAt ? `Firma+Mail (son: ${new Date(vessel.enrichedAt).toLocaleDateString("tr-TR")})` : "Firma & mail bilgilerini çek"}
-                        className={`inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded transition-colors font-medium ${
-                          vessel.owner || (vessel.emails?.length ?? 0) > 0
-                            ? "bg-green-500/15 text-green-700 hover:bg-green-500/25"
-                            : "bg-muted text-foreground/80 hover:bg-muted/70"
-                        }`}
-                      >
-                        <Building2 className="h-2.5 w-2.5" />
-                        {vessel.emails?.length ? `${vessel.emails.length}` : "Firma"}
+                        className={vessel.owner||vessel.manager?"known":""}
+                        aria-label={vessel.name+" firma bilgileri"}>
+                        <Building2 size={14}/> Firma
                       </button>
                     </div>
                   </TableCell>
@@ -369,13 +344,13 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       {totalPages > 1 && (
         <div className="px-5 py-3 border-t border-border flex items-center justify-between">
           <span className="text-xs text-muted-foreground">
-            {page * PAGE_SIZE + 1}-{Math.min((page + 1) * PAGE_SIZE, sorted.length)} / {sorted.length} gemi
+            {current * PAGE_SIZE + 1}-{Math.min((current + 1) * PAGE_SIZE, sorted.length)} / {sorted.length} gemi
           </span>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>
+            <Button variant="outline" size="sm" disabled={current === 0} onClick={() => setPage(current - 1)}>
               Önceki
             </Button>
-            <Button variant="outline" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>
+            <Button variant="outline" size="sm" disabled={current >= totalPages - 1} onClick={() => setPage(current + 1)}>
               Sonraki
             </Button>
           </div>
@@ -406,7 +381,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
         </div>
       )}
 
-      {vessels.length === 0 && (
+      {commercialVessels.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <Ship className="h-10 w-10 mb-3 opacity-40" />
           <p className="text-sm font-medium">Henüz gemi verisi yok</p>
@@ -415,7 +390,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       )}
 
       <CompanyEnrichmentDialog
-        vessel={enrichVessel}
+        key={enrichVessel?.mmsi} vessel={vessels.find(v=>v.mmsi===enrichVessel?.mmsi)??enrichVessel}
         open={!!enrichVessel}
         onOpenChange={(o) => !o && setEnrichVessel(null)}
         onUpdated={() => { onRefresh?.(); }}

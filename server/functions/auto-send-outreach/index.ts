@@ -60,7 +60,7 @@ function daysSinceIstanbul(enrichedAtIso: string, todayDateStr: string): number 
   return Math.max(0, Math.floor((b - a) / 86400000));
 }
 
-export default (async (req) => {
+export default (async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }

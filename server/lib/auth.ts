@@ -67,18 +67,18 @@ export function page(title: string, body: string, status = 200): Response {
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(title)} — SB Marine Gemi Takip</title>
 <style>
-body{font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;background:#f4f7fa;margin:0;padding:40px 16px;color:#1e293b}
-.card{background:#fff;padding:28px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);max-width:560px;margin:0 auto 20px}
+body{font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;background:#091523;margin:0;padding:40px 16px;color:#ecf6ff}
+.card{overflow-wrap:anywhere;background:#102134;border:1px solid #244057;padding:clamp(18px,5vw,32px);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);max-width:560px;margin:0 auto 20px}
 .narrow{max-width:340px;margin-top:10vh}
-h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:0 0 12px}p{font-size:13px;color:#64748b;margin:0 0 16px}
+h1{font-size:25px;margin:0 0 4px}h2{font-size:15px;margin:0 0 12px}p{font-size:13px;color:#abc0d2;margin:0 0 16px}
 label{display:block;font-size:13px;font-weight:600;margin:14px 0 4px}
-small{display:block;font-size:12px;color:#64748b;font-weight:400;margin-top:2px}
-input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}
-button{margin-top:16px;padding:10px 16px;border:0;border-radius:8px;background:#1a6fc4;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
-.full{width:100%}.err{color:#dc2626;font-size:13px;margin:10px 0 0}.ok{color:#059669;font-size:13px;margin:0 0 10px}
+small{display:block;font-size:12px;color:#abc0d2;font-weight:400;margin-top:2px}
+input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:12px;background:#091827;color:white;border:1px solid #355369;border-radius:8px;font-size:14px}
+button{margin-top:16px;padding:10px 16px;border:0;border-radius:8px;background:#45e3cc;color:#071d31;font-size:14px;font-weight:600;cursor:pointer}
+.full{width:100%}.err{color:#ff9989;font-size:13px;margin:10px 0 0}.ok{color:#45e3cc;font-size:13px;margin:0 0 10px}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;margin-left:6px;font-weight:600}
-.on{background:#dcfce7;color:#166534}.off{background:#f1f5f9;color:#64748b}
-a{color:#1a6fc4}
+.on{background:#dcfce7;color:#166534}.off{background:#24384c;color:#abc0d2}
+a{color:#45e3cc}input{accent-color:#45e3cc;font-size:16px!important}pre{overflow-wrap:anywhere}.card:first-child:before{content:"SB Marine";display:block;font-weight:750;color:#45e3cc;margin-bottom:20px}
 </style></head><body>${body}</body></html>`;
   return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 }

@@ -65,7 +65,7 @@ function htmlPage(title: string, body: string): string {
 </style></head><body><div class="card">${body}</div></body></html>`;
 }
 
-export default (async (req) => {
+export default (async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }

@@ -68,7 +68,7 @@ export function startAisCollector(supabase: SupabaseClient, apiKey: string) {
 
     const mmsi = msg.MetaData?.MMSI_String || String(msg.MetaData?.MMSI || "");
     if (!mmsi) return;
-    const existing = pending.get(mmsi) ?? { mmsi, last_seen_at: new Date().toISOString() };
+    const existing: PendingVessel = pending.get(mmsi) ?? { mmsi, last_seen_at: new Date().toISOString() };
     const name = msg.MetaData?.ShipName?.trim();
     if (name) existing.name = name;
     existing.last_seen_at = msg.MetaData?.time_utc

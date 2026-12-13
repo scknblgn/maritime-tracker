@@ -7,4 +7,4 @@ COPY web/src/lib/outreachTemplate.ts shared/outreachTemplate.ts
 RUN deno cache main.ts functions/*/index.ts && chown -R deno:deno /deno-dir
 USER deno
 EXPOSE 8000
-CMD ["deno", "run", "--allow-net", "--allow-env", "--allow-read=/app", "main.ts"]
+CMD ["deno", "run", "--allow-net", "--allow-env", "--allow-read=/app,/secrets", "main.ts"]

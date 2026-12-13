@@ -1,4 +1,4 @@
-import { aisStats, VoyageQueue, worldSubscription } from "./ais-collector.ts";
+import { aisStats, previousRegion, VoyageQueue, worldSubscription } from "./ais-collector.ts";
 import { turkishPort } from "../shared/turkishPorts.ts";
 
 function check(value: unknown, msg: string) {
@@ -82,4 +82,11 @@ Deno.test("Brezilya'dan gelen gemi, tekrarlı bildirim ve rota değişimi", asyn
   queue.receive(report("TRMER>ESBCN"));
   await queue.flush(db);
   check(!stored.length && !queue.tracked.size, "withdraw");
+});
+
+Deno.test("Konumsuz mesajlar yerel sayılmaz", () => {
+  check(previousRegion({ latitude: -23.96, longitude: -46.3 }) === "outside", "Brazil");
+  check(previousRegion({ Latitude: 41, Longitude: 29 }) === "inside", "Istanbul");
+  check(previousRegion({ latitude: 0, longitude: 0 }) === "unknown", "zero");
+  check(previousRegion({}) === "unknown", "missing");
 });

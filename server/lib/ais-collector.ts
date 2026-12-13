@@ -20,6 +20,9 @@ export const aisStats = {
   scope: "global-turkey",
   turkeyReports: 0,
   outsidePreviousRegion: 0,
+  allReportsOutsideRegion: 0,
+  missingPosition: 0,
+  turkeyReportsMissingPosition: 0,
   removedFromView: 0,
   compression: null as boolean | null,
   connected: false,
@@ -36,6 +39,20 @@ export const worldSubscription = {
   FilterMessageTypes: ["ShipStaticData"],
 };
 
+// Older feeds use lower-case keys. A missing fix is not proof of a local ship.
+export function previousRegion(meta?: Record<string, unknown>) {
+  const latitude = meta?.Latitude ?? meta?.latitude;
+  const longitude = meta?.Longitude ?? meta?.longitude;
+  const coordinate = (n: unknown) =>
+    typeof n === "number" || (typeof n === "string" && n.trim()) ? Number(n) : NaN;
+  const lat = coordinate(latitude), lon = coordinate(longitude);
+  if (
+    !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 ||
+    (!lat && !lon)
+  ) return "unknown";
+  return lat < 35.5 || lat > 46.5 || lon < 25.5 || lon > 45 ? "outside" : "inside";
+}
+
 export class VoyageQueue {
   // null removes a former destination; never insert foreign traffic.
   pending = new Map<string, PendingVessel | null>();
@@ -51,6 +68,9 @@ export class VoyageQueue {
     const parsed = Date.parse(rawTime);
     const stamp = Number.isFinite(parsed) && parsed <= now + 60000 ? parsed : now;
     if (stamp < (this.tracked.get(mmsi) ?? 0) || stamp < now - 7 * 86400000) return;
+    const region = previousRegion(msg.MetaData);
+    if (region === "outside") aisStats.allReportsOutsideRegion++;
+    if (region === "unknown") aisStats.missingPosition++;
     const destination = sd.Destination.replace(/[@\x00 ]+$/g, "").trim();
     if (!isTurkishDestination(destination)) {
       if (this.tracked.delete(mmsi)) this.pending.set(mmsi, null);
@@ -71,12 +91,8 @@ export class VoyageQueue {
     this.tracked.set(mmsi, stamp);
     this.pending.set(mmsi, row);
     aisStats.turkeyReports++;
-    const lat = msg.MetaData?.Latitude, lon = msg.MetaData?.Longitude;
-    if (
-      Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 &&
-      (lat || lon) &&
-      (lat < 35.5 || lat > 46.5 || lon < 25.5 || lon > 45)
-    ) aisStats.outsidePreviousRegion++;
+    if (region === "outside") aisStats.outsidePreviousRegion++;
+    if (region === "unknown") aisStats.turkeyReportsMissingPosition++;
   }
 
   async flush(db: SupabaseClient) {

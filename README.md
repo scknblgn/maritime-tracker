@@ -35,4 +35,4 @@ sitedeki **Ayarlar** sayfasından girilir. Değerler sadece sunucudaki veritaban
 ## Güncelleme
 
 `main` dalına gönderilen her değişiklik GitHub Actions ile imajlara dönüştürülür.
-Sonra Hostinger Docker Manager'da proje yeniden dağıtılır.
+`HOSTINGER_API_TOKEN` secret'ı tanımlıysa VPS otomatik güncellenir. Ayrıntılar: `AGENTS.md`.

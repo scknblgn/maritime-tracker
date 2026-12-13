@@ -1,3 +1,4 @@
+import { isTurkishDestination } from "@/lib/turkishPorts";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -105,7 +106,7 @@ const OutreachPage = () => {
     // 1) IMO + emails dolu olan tüm gemiler
     const { data: vessels, error } = await supabase
       .from("vessels")
-      .select("mmsi, imo, name, owner, manager, doc_company, emails, enrichment_status")
+      .select("mmsi, imo, name, destination, owner, manager, doc_company, emails, enrichment_status")
       .not("emails", "is", null)
       .order("last_seen_at", { ascending: false })
       .limit(1000);
@@ -136,7 +137,8 @@ const OutreachPage = () => {
     });
 
     const out: OutreachCandidate[] = [];
-    (vessels as Pick<VesselRow, "mmsi"|"imo"|"name"|"owner"|"manager"|"doc_company"|"emails"|"enrichment_status">[] || []).forEach((v) => {
+    (vessels as Pick<VesselRow, "mmsi"|"imo"|"name"|"destination"|"owner"|"manager"|"doc_company"|"emails"|"enrichment_status">[] || []).forEach((v) => {
+      if(!isTurkishDestination(v.destination))return;
       const arr = Array.isArray(v.emails) ? (v.emails as unknown as EmailObj[]) : [];
       const company = v.owner || v.manager || v.doc_company || null;
       arr.forEach((e) => {

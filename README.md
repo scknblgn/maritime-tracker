@@ -1,6 +1,6 @@
 # Maritime Tracker (SB Marine)
 
-Türkiye sularındaki ticari gemileri AIS ile takip eder, firma ve e-posta bilgilerini
+Dünya genelinden gelen AIS sefer bildirimlerinde Türkiye varışlı gemileri takip eder, firma ve e-posta bilgilerini
 toplar ve tanıtım maillerini gönderir. Lovable + Supabase'den Hostinger VPS'e taşındı.
 
 Adres: https://tracker.sbmship.com (parola ile korunur)
@@ -36,3 +36,9 @@ sitedeki **Ayarlar** sayfasından girilir. Değerler sadece sunucudaki veritaban
 
 `main` dalına gönderilen her değişiklik GitHub Actions ile imajlara dönüştürülür.
 `HOSTINGER_API_TOKEN` secret'ı tanımlıysa VPS otomatik güncellenir. Ayrıntılar: `AGENTS.md`.
+
+## Türkiye varış filtresi
+
+AISStream dünya genelinden yalnızca ShipStaticData gönderir. Sunucu ve arayüz aynı liman eşleştiricisini kullanır (`web/src/lib/turkishPorts.ts`, sunucuda `shared/turkishPorts.ts`). Kaynak [UN/LOCODE](https://github.com/datasets/un-locode/blob/main/data/code-list.csv) Türkiye liman kodları ve yaygın AIS yazımlarıdır. Varış beyanı liman girişi garantisi vermez. Bildirim gelmeyen gemiler görünmez. “Son sinyal” son sefer bildiriminin zamanıdır.
+
+`/status` sayfasındaki `ais.turkeyReports` eşleşen mesajları, `ais.outsidePreviousRegion` ise bunların eski bölge dışında konum bildirenlerini sayar. Bunlar servis başlangıcından itibaren sayılan mesajlardır. Test için `deno test server/lib/ais-collector_test.ts` çalıştırın.

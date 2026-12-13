@@ -267,3 +267,7 @@ body{font-weight:500}
   [role=dialog]{max-width:94vw}
 }
 @media(prefers-reduced-motion:reduce){.animate-spin{animation:none}}
+
+.port-filter{display:flex;align-items:center;gap:6px;padding:0 10px;height:40px;border:1px solid hsl(var(--input));border-radius:9px;background:#0b1b2d;font-size:13px}
+.port-filter select{max-width:155px;background:#0b1b2d;height:100%;min-width:0}
+@media(max-width:740px){.port-filter{flex:1;min-width:0;font-size:12px;padding:0 6px}.port-filter select{width:100%}.controls>button{flex:0 0 auto}}

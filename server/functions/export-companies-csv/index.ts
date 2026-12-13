@@ -1,3 +1,4 @@
+import { isTurkishDestination } from "../../shared/turkishPorts.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 
 const cors = {
@@ -47,6 +48,7 @@ export default (async (req: Request) => {
   ];
   const rows: string[] = [headers.join(",")];
   for (const v of all) {
+    if(!isTurkishDestination(v.destination))continue;
     const emails = Array.isArray(v.emails) ? v.emails : [];
     if (emails.length === 0) continue;
     for (const e of emails) {

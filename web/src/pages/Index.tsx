@@ -3,7 +3,6 @@ import { Pause, Play, Radio, RefreshCw } from "lucide-react";
 import Header from "@/components/Header";
 import VesselTable from "@/components/VesselTable";
 import { useVessels } from "@/hooks/useVessels";
-import { isCommercialVessel } from "@/lib/shipTypes";
 import { isTurkishDestination } from "@/lib/turkishPorts";
 
 const ShipScene = lazy(() => import("@/components/ShipScene"));
@@ -11,10 +10,10 @@ const ShipScene = lazy(() => import("@/components/ShipScene"));
 export default function Index() {
   const { vessels, loading, status, startCollection, updated } = useVessels();
   const [paused, setPaused] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const ships = vessels.filter((v) => isCommercialVessel(v.type));
+  const ships = vessels.filter((v) => isTurkishDestination(v.destination));
   const stats = [
-    ["Ticari gemi", ships.length],
-    ["Türkiye varışlı", ships.filter((v) => isTurkishDestination(v.destination)).length],
+    ["Türkiye varışlı", ships.length],
+    ["Son 24 saat", ships.filter((v) => Date.parse(v.lastUpdate) >= Date.now() - 86400000).length],
     ["Firması bilinen", ships.filter((v) => v.owner || v.manager || v.docCompany).length],
   ];
   return (
@@ -27,7 +26,7 @@ export default function Index() {
           </Suspense>
           <div className="intro">
             <div className="region">
-              <Radio size={17} /> Türkiye ve çevre denizler
+              <Radio size={17} /> Dünya geneli · Türkiye varışlı
             </div>
             <h1>Gemi takibi</h1>
             <dl>

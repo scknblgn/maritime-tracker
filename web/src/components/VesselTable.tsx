@@ -20,8 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { TrackedVessel } from "@/hooks/useVessels";
-import { isCommercialVessel } from "@/lib/shipTypes";
-import { isTurkishDestination } from "@/lib/turkishPorts";
+import { turkishPort } from "@/lib/turkishPorts";
 
 interface VesselTableProps {
   vessels: TrackedVessel[];
@@ -37,6 +36,8 @@ const TYPE_FILTERS: { id: string; label: string; check: (type: number) => boolea
   { id: "tanker", label: "Tanker", check: (t) => t >= 80 && t < 90 },
   { id: "kargo", label: "Kargo / Konteyner / Dökme Yük", check: (t) => t >= 70 && t < 80 },
   { id: "diger_ticari", label: "Diğer Ticari", check: (t) => t >= 90 && t < 100 },
+  { id: "yolcu", label: "Yolcu", check: t => t >= 60 && t < 70 },
+  { id: "diger", label: "Diğer türler", check: t => (t>0 && t<60)|| t>=100 },
   { id: "bilinmiyor", label: "Bilinmiyor", check: (t) => t === 0 || t == null },
 ];
 
@@ -45,9 +46,9 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("lastUpdate");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
-  const [onlyTurkey, setOnlyTurkey] = useState(false);
+  const [port, setPort] = useState("");
   const [activeTypes, setActiveTypes] = useState<Set<string>>(
-    new Set(["tanker", "kargo", "diger_ticari", "bilinmiyor"])
+    new Set(TYPE_FILTERS.map(f=>f.id))
   );
   const [enrichVessel, setEnrichVessel] = useState<TrackedVessel | null>(null);
 
@@ -88,17 +89,15 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       : <ArrowDown className="h-3 w-3 ml-1 text-ocean" />;
   };
 
-  // Step 1: Exclude non-commercial vessels
-  const commercialVessels = useMemo(
-    () => (vessels || []).filter(v => isCommercialVessel(v.type)),
-    [vessels]
-  );
-
-  // Step 2: Apply Turkey destination filter
-  const destFiltered = useMemo(() => {
-    if (!onlyTurkey) return commercialVessels;
-    return commercialVessels.filter(v => isTurkishDestination(v.destination));
-  }, [commercialVessels, onlyTurkey]);
+  const ports = useMemo(() => {
+    const counts = new Map<string,number>();
+    for(const vessel of vessels){
+      const target = turkishPort(vessel.destination);
+      if(target) counts.set(target,(counts.get(target)??0)+1);
+    }
+    return [...counts.entries()].sort(([a],[b])=>a.localeCompare(b,"tr"));
+  },[vessels]);
+  const destFiltered = useMemo(() => port ? vessels.filter(v=>turkishPort(v.destination)===port) : vessels,[port,vessels]);
 
   // Step 3: Apply type filter
   const typeFiltered = useMemo(() => {
@@ -118,7 +117,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       v.mmsi?.toLowerCase().includes(q) ||
       v.imo?.toLowerCase().includes(q) ||
       v.callSign?.toLowerCase().includes(q) ||
-      v.destination?.toLowerCase().includes(q) ||
+      v.destination?.toLowerCase().includes(q) || turkishPort(v.destination)?.toLowerCase().includes(q) ||
       [v.shipType,v.owner,v.manager,v.docCompany].some(value=>value?.toLowerCase().includes(q))
     );
   }, [typeFiltered, search]);
@@ -161,15 +160,10 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
     ? TYPE_FILTERS.length - activeTypes.size
     : 0;
 
-  const turkeyCount = useMemo(
-    () => commercialVessels.filter(v => isTurkishDestination(v.destination)).length,
-    [commercialVessels]
-  );
-
   return (
     <div className="fleet">
       <div className="tools">
-        <h2>{onlyTurkey ? "Türkiye varışlı" : "Gemi listesi"} <span>{filtered.length}</span></h2>
+        <h2>Türkiye varışlı <span>{filtered.length}</span></h2>
         <div className="controls">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -189,19 +183,14 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
             )}
           </div>
 
-          {/* Turkey destination toggle */}
-          <Button
-            aria-pressed={onlyTurkey} variant={onlyTurkey ? "default" : "outline"}
-            size="sm"
-            className="gap-1.5 shrink-0"
-            onClick={() => { setOnlyTurkey(v => !v); setPage(0); }}
-          >
-            <Anchor className="h-4 w-4" />
-            Türkiye
-            <Badge variant={onlyTurkey ? "secondary" : "outline"} className="text-[10px] px-1.5 py-0 min-w-0">
-              {turkeyCount}
-            </Badge>
-          </Button>
+          <label className="port-filter">
+            <Anchor size={15}/>
+            <select aria-label="Varış limanı" value={port} onChange={event=>{setPort(event.target.value);setPage(0)}}>
+              <option value="">Tüm limanlar</option>
+              {port && !ports.some(([p])=>p===port) && <option value={port}>{port} (0)</option>}
+              {ports.map(([p,n])=><option value={p} key={p}>{p} ({n})</option>)}
+            </select>
+          </label>
 
           {/* Type filter */}
           <Popover>
@@ -266,7 +255,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
           </TableHeader>
           <TableBody>
             {paged.map((vessel) => {
-              const isTR = isTurkishDestination(vessel.destination);
+              const target = turkishPort(vessel.destination);
               const flag = getFlagFromMMSI(vessel.mmsi);
               const hasImo = vessel.imo && vessel.imo !== "0";
               const mtUrl = hasImo
@@ -294,8 +283,8 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                   </TableCell>
                   <TableCell className="font-mono text-xs truncate" title={vessel.destination || ""}>
                     <span className="inline-flex items-center gap-1 max-w-full">
-                      {isTR && <span title="Türkiye varışlı">🇹🇷</span>}
-                      <span className="truncate">{vessel.destination || "—"}</span>
+                      {target && <span title="Türkiye varışlı">🇹🇷</span>}
+                      <span className="truncate">{target || vessel.destination || "—"}</span>
                     </span>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground truncate">{vessel.eta || "—"}</TableCell>
@@ -357,7 +346,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
         </div>
       )}
 
-      {filtered.length === 0 && commercialVessels.length > 0 && (
+      {filtered.length === 0 && vessels.length > 0 && (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
           <Search className="h-8 w-8 mb-3 opacity-40" />
           <p className="text-sm font-medium">
@@ -369,8 +358,8 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                 Aramayı temizle
               </button>
             )}
-            {onlyTurkey && (
-              <button onClick={() => { setOnlyTurkey(false); setPage(0); }} className="text-xs text-ocean hover:underline">
+            {port && (
+              <button onClick={() => { setPort(""); setPage(0); }} className="text-xs text-ocean hover:underline">
                 Tüm gemileri göster
               </button>
             )}
@@ -381,11 +370,11 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
         </div>
       )}
 
-      {commercialVessels.length === 0 && (
+      {vessels.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <Ship className="h-10 w-10 mb-3 opacity-40" />
-          <p className="text-sm font-medium">Henüz gemi verisi yok</p>
-          <p className="text-xs mt-1">Sunucu ilk taramayı yaptığında gemiler burada görünecek</p>
+          <p className="text-sm font-medium">Henüz Türkiye varışlı gemi yok</p>
+          <p className="text-xs mt-1">AIS varış bildirimi alındığında liste güncellenir.</p>
         </div>
       )}
 

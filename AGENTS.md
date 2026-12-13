@@ -6,7 +6,7 @@ Bu dosya, bu repoda çalışan yapay zekâ ajanları (Codex, Claude Code vb.) ve
 ## Ne yapar
 
 SB Marine için gemi takip ve tanıtım maili aracı:
-- Türkiye sularındaki gemileri AISStream üzerinden 7/24 dinler (`server/lib/ais-collector.ts`).
+- Dünya genelindeki Türkiye varışlı gemileri AISStream üzerinden 7/24 dinler (`server/lib/ais-collector.ts`).
 - Gemilerin sahip/işletmeci firmalarını Equasis ile bulur (`server/functions/enrich-vessel`, `auto-enrich`).
 - Bu firmalara Resend ile tanıtım maili gönderir; abonelikten çıkma ve engel listesi vardır.
 

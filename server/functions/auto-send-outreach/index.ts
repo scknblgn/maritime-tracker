@@ -1,3 +1,4 @@
+import { isTurkishDestination } from "../../shared/turkishPorts.ts";
 // Otomatik mail gönderimi - cron tarafından her 10 dakikada bir tetiklenir.
 //
 // Mantık (breadth-first):
@@ -139,7 +140,7 @@ export default (async (req: Request) => {
   // 3. Aday gemiler
   const { data: vessels, error: vErr } = await supabase
     .from("vessels")
-    .select("mmsi, imo, name, owner, manager, doc_company, emails, enriched_at")
+    .select("mmsi, imo, name, destination, owner, manager, doc_company, emails, enriched_at")
     .in("enrichment_status", ["ok", "completed", "partial"])
     .not("emails", "is", null)
     .not("enriched_at", "is", null)
@@ -189,7 +190,7 @@ export default (async (req: Request) => {
   }
 
   // 5. Gemileri sırala: önce en az mail gitmiş, sonra en eski enrich
-  const ranked = vessels
+  const ranked = vessels.filter(v=>isTurkishDestination(v.destination))
     .map((v) => ({
       v,
       sentCount: sentByVessel.get(String(v.mmsi))?.size ?? 0,

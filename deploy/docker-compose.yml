@@ -1,0 +1,102 @@
+# Maritime Tracker - VPS servisleri (Hostinger Docker Manager ile kurulur).
+# Sunucu içi parolalar ilk açılışta otomatik üretilir ve sadece "secrets" biriminde durur.
+# API anahtarları sitenin Ayarlar sayfasından girilir (veritabanında saklanır).
+name: maritime
+
+
+services:
+  secrets-init:
+    image: alpine:3.20
+    restart: "no"
+    volumes: [secrets:/secrets]
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -e; cd /secrets
+        gen() { [ -s "$$1" ] || tr -dc A-Za-z0-9 </dev/urandom | head -c 48 > "$$1"; }
+        for f in postgres_password authenticator_password jwt_secret auth_secret unsubscribe_secret; do gen $$f; done
+        printf 'postgres://authenticator:%s@db:5432/maritime' "$$(cat authenticator_password)" > pgrst_db_uri
+        chmod 644 /secrets/*
+        echo "secrets ok"
+
+  db:
+    image: ghcr.io/scknblgn/maritime-tracker-db:latest
+    restart: unless-stopped
+    depends_on:
+      secrets-init: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_DB: maritime
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /secrets/postgres_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - secrets:/secrets:ro
+    shm_size: 128mb
+    command: [postgres, -c, shared_buffers=256MB, -c, max_connections=50]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d maritime]
+      interval: 10s
+      retries: 12
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.8
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGRST_DB_URI: "@/secrets/pgrst_db_uri"
+      PGRST_JWT_SECRET: "@/secrets/jwt_secret"
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: web_anon
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_OPENAPI_MODE: disabled
+    volumes: [secrets:/secrets:ro]
+
+  functions:
+    image: ghcr.io/scknblgn/maritime-tracker-functions:latest
+    restart: unless-stopped
+    depends_on: [postgrest]
+    environment:
+      POSTGREST_URL: http://postgrest:3000
+      PUBLIC_URL: https://tracker.sbmship.com
+      JWT_SECRET_FILE: /secrets/jwt_secret
+      AUTH_SECRET_FILE: /secrets/auth_secret
+      UNSUBSCRIBE_SECRET_FILE: /secrets/unsubscribe_secret
+      AISSTREAM_API_KEY: ${AISSTREAM_API_KEY:-}
+      MIGRATE_FROM_LEGACY: ${MIGRATE_FROM_LEGACY:-false}
+      LEGACY_SUPABASE_URL: ${LEGACY_SUPABASE_URL:-}
+      LEGACY_SUPABASE_ANON_KEY: ${LEGACY_SUPABASE_ANON_KEY:-}
+    volumes: [secrets:/secrets:ro]
+
+  web:
+    image: ghcr.io/scknblgn/maritime-tracker-web:latest
+    restart: unless-stopped
+    depends_on: [functions]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: tracker.sbmship.com
+      ACME_EMAIL: ${ACME_EMAIL:-admin@sbmship.com}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+  backup:
+    image: ghcr.io/scknblgn/maritime-tracker-backup:latest
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSFILE_RAW: /secrets/postgres_password
+    volumes:
+      - backups:/backups
+      - secrets:/secrets:ro
+
+volumes:
+  secrets:
+  db-data:
+  caddy-data:
+  caddy-config:
+  backups:

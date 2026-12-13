@@ -1,0 +1,68 @@
+# tracker.sbmship.com — HTTPS sertifikası Caddy tarafından otomatik alınır.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Robots-Tag "noindex, nofollow"
+	}
+
+	# Dışarıdan gelen bu başlığa asla güvenme
+	request_header -X-Mt-Authed
+
+	# --- Herkese açık adresler ---
+	handle /functions/v1/unsubscribe* {
+		reverse_proxy functions:8000
+	}
+	handle /functions/v1/resend-webhook* {
+		reverse_proxy functions:8000
+	}
+	handle /auth/* {
+		reverse_proxy functions:8000
+	}
+	handle /email-assets/* {
+		root * /srv/web
+		file_server
+	}
+	handle /robots.txt {
+		root * /srv/web
+		file_server
+	}
+
+	# --- Geri kalan her şey parola ister ---
+	handle {
+		forward_auth functions:8000 {
+			uri /auth/check
+		}
+		request_header X-Mt-Authed 1
+
+		handle /rest/v1/* {
+			uri strip_prefix /rest/v1
+			request_header -Authorization
+			request_header -apikey
+			reverse_proxy postgrest:3000
+		}
+		handle /functions/v1/* {
+			reverse_proxy functions:8000
+		}
+		handle /status {
+			reverse_proxy functions:8000
+		}
+		handle /admin* {
+			reverse_proxy functions:8000
+		}
+		handle {
+			root * /srv/web
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

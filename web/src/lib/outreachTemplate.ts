@@ -73,7 +73,8 @@ If you have any current or upcoming requirements for ${vessel}, please let me kn
 Best regards,
 ${b.contactName}
 ${b.companyFull}
-Tel / WhatsApp: ${b.phone} (${b.whatsappUrl})
+Phone: ${b.phone}
+WhatsApp: ${b.whatsappUrl}
 Web: ${b.websiteUrl}
 Email: ${b.fromEmail}
 ${b.address}
@@ -114,9 +115,10 @@ ${unsub}
               <div style="font-size:13px;line-height:1.55;color:#334155;margin-bottom:14px;">
                 <strong style="color:#0f172a;font-size:14px;">${escapeHtml(b.contactName)}</strong><br/>
                 ${escapeHtml(b.companyFull)}<br/>
-                Tel / WhatsApp: <a href="${b.whatsappUrl}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.phone)}</a> ·
+                Phone: <a href="tel:+905325430475" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.phone)}</a> ·
+                WhatsApp: <a href="${b.whatsappUrl}" target="_blank" rel="noopener" style="color:#0284c7;text-decoration:none;">wa.me/905325430475</a><br/>
                 Web: <a href="${b.websiteUrl}" target="_blank" rel="noopener" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.website)}</a> ·
-                <a href="mailto:${b.fromEmail}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.fromEmail)}</a><br/>
+                Email: <a href="mailto:${b.fromEmail}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.fromEmail)}</a><br/>
                 <span style="font-size:11.5px;color:#64748b;">${escapeHtml(b.address)}</span>
               </div>
 

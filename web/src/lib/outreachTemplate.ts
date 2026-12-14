@@ -7,6 +7,7 @@ export const OUTREACH_BRAND = {
   fromName: "SBMarine",
   fromEmail: "seckin@sbmship.com",
   replyTo: "seckin@sbmship.com",
+  signatureEmail: "s.bilgin@sbmarine.tr",
   companyFull: "SB Marine Gemi Tedarik Ve Dis Tic. San. A.S.",
   contactName: "Seckin BILGIN",
   phone: "+90 532 543 04 75",
@@ -100,7 +101,7 @@ ${b.companyFull}
 Phone: ${b.phone}
 WhatsApp: ${b.whatsappUrl}
 Web: ${b.websiteUrl}
-Email: ${b.fromEmail}
+Email: ${b.signatureEmail}
 ${b.address}
 
 If you prefer not to receive port-call updates from us, you may unsubscribe here:
@@ -144,7 +145,7 @@ ${unsub}
                 Phone: <a href="tel:+905325430475" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.phone)}</a> ·
                 WhatsApp: <a href="${b.whatsappUrl}" target="_blank" rel="noopener" style="color:#0284c7;text-decoration:none;">wa.me/905325430475</a><br/>
                 Web: <a href="${b.websiteUrl}" target="_blank" rel="noopener" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.website)}</a> ·
-                Email: <a href="mailto:${b.fromEmail}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.fromEmail)}</a><br/>
+                Email: <a href="mailto:${b.signatureEmail}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.signatureEmail)}</a><br/>
                 <span style="font-size:11.5px;color:#64748b;">${escapeHtml(b.address)}</span>
               </div>
 

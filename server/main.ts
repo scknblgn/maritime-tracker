@@ -16,6 +16,7 @@ import { backfillCompaniesFromDb, cleanupJunkEmailsFromDb } from "./lib/company-
 import { syncMrvFromEmsa } from "./lib/mrv-import.ts";
 import { backfillVesselVisitsFromDb } from "./lib/vessel-visits.ts";
 import { maybeSendDailyReport } from "./lib/daily-report-email.ts";
+import { runWhatsappWebsiteScan } from "./functions/scan-whatsapp/index.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
 for (const [k, v] of Object.entries(Deno.env.toObject())) {
@@ -49,6 +50,7 @@ const FUNCTION_NAMES = [
   "auto-send-outreach",
   "export-companies-csv",
   "reports",
+  "scan-whatsapp",
   "resend-webhook",
   "unsubscribe",
 ] as const;
@@ -190,6 +192,11 @@ async function startBackground() {
   every(24 * 60 * 60_000, "mrv-auto-sync", () => syncMrvFromEmsa(db));
   every(15 * 60_000, "daily-summary-email", () => maybeSendDailyReport(db), "DAILY_REPORT_ENABLED");
   void runJob("mrv-auto-sync", () => syncMrvFromEmsa(db));
+  if (getSetting("WHATSAPP_INITIAL_SCAN_DONE") !== "true") {
+    void runJob("whatsapp_initial_scan", () =>
+      runWhatsappWebsiteScan(db, 150, { markInitialDone: true })
+    );
+  }
 }
 
 function statusInfo() {

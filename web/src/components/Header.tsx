@@ -1,4 +1,4 @@
-import { BarChart3, Building2, Mail, Radar, Settings, Waves } from "lucide-react";
+import { BarChart3, Building2, Mail, MessageCircle, Radar, Settings, Waves } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 
 export default function Header() {
@@ -17,6 +17,9 @@ export default function Header() {
           </NavLink>
           <NavLink to="/outreach">
             <Mail />E-posta
+          </NavLink>
+          <NavLink to="/whatsapp">
+            <MessageCircle />WhatsApp
           </NavLink>
           <NavLink to="/reports">
             <BarChart3 />Raporlar

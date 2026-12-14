@@ -12,6 +12,7 @@ type VesselRow = {
   call_sign: string | null;
   company_address: string | null;
   company_phone: string | null;
+  company_whatsapp: string | null;
   company_website: string | null;
   created_at: string | null;
   destination: string | null;
@@ -70,6 +71,7 @@ type CompanyRow = {
   website: string | null;
   domain: string | null;
   phone: string | null;
+  whatsapp: string | null;
   address: string | null;
   emails: Json;
   vessels: Json;

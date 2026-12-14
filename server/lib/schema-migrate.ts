@@ -32,9 +32,11 @@ const SCHEMA_STATEMENTS = [
   `GRANT SELECT ON public.companies, public.mrv_vessels TO web_anon`,
   `GRANT ALL ON public.companies, public.mrv_vessels TO service_role`,
   `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS phone text`,
+  `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS whatsapp text`,
   `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS address text`,
   `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS vessels jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_phone text`,
+  `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_whatsapp text`,
   `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_address text`,
   `CREATE TABLE IF NOT EXISTS public.vessel_visits (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

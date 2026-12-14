@@ -210,6 +210,55 @@ export function classifyMailboxType(address: string, contextText = ""): MailboxT
   return matchDeptPattern(local) ?? matchDeptPattern(contextText) ?? "Genel iletişim";
 }
 
+const GENERIC_COMPANY_WORDS = new Set([
+  "ship", "shipping", "marine", "maritime", "navigation", "limited", "ltd",
+  "company", "corp", "corporation", "inc", "llc", "global", "international",
+  "group", "trading", "investments", "holdings", "services", "logistics",
+  "transport", "management", "denizcilik", "gemi", "isletmeciligi", "sanayi",
+  "ticaret", "anonim", "sirketi", "sti",
+]);
+
+const WEBMAIL_MARITIME_WORDS =
+  /(?:management|mgmt|shipping|maritime|marine|purchas|procure|technical|teknik|ops|oper|supply|agency|fleet|denizcilik|satinalma|superintendent)/i;
+
+export function isAcceptableCompanyWebmail(email: string, companyName: string): boolean {
+  const clean = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return false;
+  const domain = extractDomain(clean);
+  if (!domain || !FREE_WEBMAIL_DOMAINS.has(domain)) return false;
+  if (!isRelevantMailbox(clean)) return false;
+
+  const local = clean.split("@")[0].toLowerCase();
+  const localAlpha = local.replace(/[^a-z0-9]/g, "");
+
+  // Açık ad.soyad@ kişisel kalıbını içinde kurumsal/denizcilik kelimesi yoksa reddet
+  if (/^[a-z]{1,20}[._-][a-z]{2,24}$/i.test(local) && !WEBMAIL_MARITIME_WORDS.test(local)) {
+    return false;
+  }
+
+  const foldedWords = companyName
+    .replace(/İ/g, "I")
+    .replace(/ı/g, "I")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const joinedTwo = foldedWords.length >= 2 ? `${foldedWords[0]}${foldedWords[1]}` : "";
+  if (joinedTwo.length >= 5 && localAlpha.includes(joinedTwo)) return true;
+
+  for (const w of foldedWords) {
+    if (w.length >= 4 && !GENERIC_COMPANY_WORDS.has(w) && localAlpha.includes(w)) {
+      return true;
+    }
+  }
+
+  return WEBMAIL_MARITIME_WORDS.test(local);
+}
+
 export function decodeCfEmail(hex: string): string | null {
   const clean = hex.trim();
   if (clean.length < 4 || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) {

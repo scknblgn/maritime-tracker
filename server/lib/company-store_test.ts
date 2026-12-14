@@ -1,9 +1,11 @@
 import {
   extractDomain,
   isBlockedDirectoryHost,
+  isLikelyOffshoreShell,
   mergeCompanyEmails,
   normalizeCompanyName,
   normalizeWebsiteUrl,
+  stripMaritimeCountrySuffix,
 } from "./company-store.ts";
 
 Deno.test("normalizeCompanyName Türkçe karakterleri ve hukuki ekleri temizler", () => {
@@ -13,6 +15,7 @@ Deno.test("normalizeCompanyName Türkçe karakterleri ve hukuki ekleri temizler"
     ["AEGEAN MARITIME LIMITED", "AEGEAN MARITIME"],
     ["Marmara Gemi İşletmeciliği Ltd. Şti.", "MARMARA GEMI ISLETMECILIGI"],
     ["Nordic Tankers GmbH & Co. KG", "NORDIC TANKERS"],
+    ["ALLIANCE NAVIGATION LTD-MAI", "ALLIANCE NAVIGATION"],
     ["ABC Ltd.", "ABC"],
   ];
   for (const [input, expected] of cases) {
@@ -20,6 +23,22 @@ Deno.test("normalizeCompanyName Türkçe karakterleri ve hukuki ekleri temizler"
     if (actual !== expected) {
       throw new Error(`Beklenen '${expected}', gelen '${actual}' (${input})`);
     }
+  }
+});
+
+Deno.test("stripMaritimeCountrySuffix ve isLikelyOffshoreShell offshore şirketleri ayırır", () => {
+  const res = stripMaritimeCountrySuffix("ALLIANCE NAVIGATION LTD-MAI");
+  if (res.cleanName !== "ALLIANCE NAVIGATION LTD" || res.countryCode !== "MAI") {
+    throw new Error(`Beklenen ayrıştırma hatalı: ${JSON.stringify(res)}`);
+  }
+  if (!isLikelyOffshoreShell("ALLIANCE NAVIGATION LTD-MAI")) {
+    throw new Error("-MAI offshore shell sayılmalıydı");
+  }
+  if (!isLikelyOffshoreShell("OCEAN TRADER CORP - PAN")) {
+    throw new Error("-PAN offshore shell sayılmalıydı");
+  }
+  if (isLikelyOffshoreShell("Blue Bay Investments Ltd")) {
+    throw new Error("Normal şirket offshore sayılmamalıydı");
   }
 });
 

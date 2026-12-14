@@ -55,6 +55,44 @@ const LEGAL_SUFFIXES = [
   "VE",
 ];
 
+const MARITIME_COUNTRY_CODES = new Set([
+  "MAI", "MHL", "PAN", "LIB", "LBR", "SEY", "SYC", "BVI", "VGB", "CYM", "BHS",
+  "VCT", "KNA", "BLZ", "COK", "PLW", "TUV", "VUT", "BRB", "DMA", "ATG", "MLT",
+  "CYP", "TUR", "GRC", "ROM", "ROU", "UKR", "RUS", "SGP", "GBR", "DEU", "NLD",
+  "ITA", "NOR", "DNK", "ARE", "UAE", "HKG", "CHN", "JPN", "KOR", "USA", "CHE",
+  "FRA", "ESP", "BGR", "HRV", "GEO", "LBN", "EGY", "SYR", "IND", "IDN", "MYS",
+  "PHL", "VNM", "BRA", "ARG", "MEX", "CAN", "AUS", "NZL", "POL", "SWE", "FIN",
+  "BEL", "PRT", "IRL", "ISR", "SAU", "QAT", "KWT", "OMN", "BHR", "ZAF", "NGA",
+  "MAR", "TUN", "DZA",
+]);
+
+const OFFSHORE_COUNTRY_CODES = new Set([
+  "MAI", "MHL", "PAN", "LIB", "LBR", "SEY", "SYC", "BVI", "VGB", "CYM", "BHS",
+  "VCT", "KNA", "BLZ", "COK", "PLW", "TUV", "VUT", "BRB", "DMA", "ATG",
+]);
+
+export function stripMaritimeCountrySuffix(raw: string): {
+  cleanName: string;
+  countryCode: string | null;
+} {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^(.*?)[.\s]*[-–—]\s*([A-Za-z]{3})\s*$/);
+  if (match) {
+    const code = match[2].toUpperCase();
+    const base = match[1].replace(/[.\s]+$/, "").trim();
+    if (MARITIME_COUNTRY_CODES.has(code) && base.length >= 3) {
+      return { cleanName: base, countryCode: code };
+    }
+  }
+  return { cleanName: trimmed, countryCode: null };
+}
+
+export function isLikelyOffshoreShell(raw: string): boolean {
+  const { countryCode } = stripMaritimeCountrySuffix(raw);
+  if (countryCode && OFFSHORE_COUNTRY_CODES.has(countryCode)) return true;
+  return /ajeltake|trust company complex|marshall islands|st\.?\s*kitts/i.test(raw);
+}
+
 function asciiFoldUpper(raw: string): string {
   return raw
     .replace(/İ/g, "I")
@@ -68,7 +106,8 @@ function asciiFoldUpper(raw: string): string {
 }
 
 export function normalizeCompanyName(raw: string): string {
-  let clean = asciiFoldUpper(raw);
+  const { cleanName } = stripMaritimeCountrySuffix(raw);
+  let clean = asciiFoldUpper(cleanName);
   if (!clean) return "";
 
   let changed = true;
@@ -97,6 +136,8 @@ export interface CompanyRecord {
   country?: string | null;
   website?: string | null;
   domain?: string | null;
+  phone?: string | null;
+  address?: string | null;
   emails: CompanyEmail[];
   source?: string | null;
   last_crawled_at?: string | null;
@@ -149,7 +190,7 @@ export async function findCachedCompany(
   try {
     const { data, error } = await db
       .from("companies")
-      .select("id, normalized_name, display_name, country, website, domain, emails, source, last_crawled_at")
+      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, source, last_crawled_at")
       .eq("normalized_name", normalized)
       .maybeSingle();
 
@@ -170,6 +211,8 @@ export async function upsertCompany(
     name: string;
     country?: string | null;
     website?: string | null;
+    phone?: string | null;
+    address?: string | null;
     emails?: Array<Partial<CompanyEmail>>;
     source?: string | null;
     crawled?: boolean;
@@ -182,15 +225,19 @@ export async function upsertCompany(
   const cleanWebsite = entry.website ? normalizeWebsiteUrl(entry.website) : null;
   const website = cleanWebsite || existing?.website || null;
   const domain = website ? extractDomain(website) : existing?.domain || null;
+  const phone = entry.phone?.trim() || existing?.phone || null;
+  const address = entry.address?.trim() || existing?.address || null;
   const emails = mergeCompanyEmails(entry.name, entry.emails, existing?.emails);
   const now = new Date().toISOString();
 
   const payload = {
     normalized_name: normalized,
-    display_name: existing?.display_name || entry.name.trim(),
+    display_name: existing?.display_name || stripMaritimeCountrySuffix(entry.name).cleanName.trim(),
     country: entry.country?.trim() || existing?.country || null,
     website,
     domain,
+    phone,
+    address,
     emails,
     source: entry.source || existing?.source || null,
     last_crawled_at: entry.crawled ? now : existing?.last_crawled_at || null,
@@ -201,7 +248,7 @@ export async function upsertCompany(
     const { data, error } = await db
       .from("companies")
       .upsert(payload, { onConflict: "normalized_name" })
-      .select("id, normalized_name, display_name, country, website, domain, emails, source, last_crawled_at")
+      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, source, last_crawled_at")
       .maybeSingle();
     if (error || !data) return null;
     return {

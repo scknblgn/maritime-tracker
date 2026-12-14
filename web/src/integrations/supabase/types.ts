@@ -10,6 +10,8 @@ type Table<Row, Insert, Update = Partial<Insert>> = {
 
 type VesselRow = {
   call_sign: string | null;
+  company_address: string | null;
+  company_phone: string | null;
   company_website: string | null;
   created_at: string | null;
   destination: string | null;

@@ -39,6 +39,8 @@ export interface TrackedVessel {
   docCompany?: string | null;
   ownerCountry?: string | null;
   companyWebsite?: string | null;
+  companyPhone?: string | null;
+  companyAddress?: string | null;
   emails?: VesselEmail[] | null;
   enrichmentStatus?: string | null;
   enrichmentError?: string | null;
@@ -88,6 +90,8 @@ function mapVessel(v: VesselRow): TrackedVessel {
     docCompany: v.doc_company ?? null,
     ownerCountry: v.owner_country ?? null,
     companyWebsite: v.company_website ?? null,
+    companyPhone: v.company_phone ?? null,
+    companyAddress: v.company_address ?? null,
     emails: Array.isArray(v.emails) ? (v.emails as unknown as VesselEmail[]) : null,
     enrichmentStatus: v.enrichment_status ?? null,
     enrichmentError: v.enrichment_error ?? null,

@@ -41,6 +41,8 @@ Deno.test("Gezi tekneleri hariç, kargo ve tankerler korunur", () => {
   check(!isTargetVessel({ destination, dimension_a: 10, dimension_b: 13 }));
   check(isTargetVessel({ destination, dimension_a: 10, dimension_b: 14 }));
   check(isTargetVessel({ destination, dimension_a: 10, dimension_b: 0 }));
+  check(!isTargetVessel({ destination, ship_type: 40 }));
+  check(isTargetVessel({ destination, ship_type: 40, imo: "1234567" }));
   const queue = new VoyageQueue();
   for (const Type of [37, 36, 60]) {
     queue.receive({

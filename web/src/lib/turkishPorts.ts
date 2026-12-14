@@ -253,6 +253,7 @@ export function isTargetVessel(v: {
   destination?: string | null;
   name?: string | null;
   ship_type?: number | null;
+  imo?: string | null;
   dimension_a?: number | null;
   dimension_b?: number | null;
 }) {
@@ -264,5 +265,6 @@ export function isTargetVessel(v: {
   if (type >= 70 && type <= 89) return true;
   if (holidayPorts.has(port)) return false;
   const { dimension_a: a, dimension_b: b } = v;
-  return !(a && b && a + b < 24);
+  if (a && b) return a + b >= 24;
+  return !(type >= 40 && type <= 49 && !/^[1-9]\d{6}$/.test(v.imo ?? ""));
 }

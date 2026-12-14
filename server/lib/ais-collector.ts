@@ -78,7 +78,7 @@ export class VoyageQueue {
     const { A, B } = sd.Dimension ?? {};
     const dimensions = Number.isInteger(A) && A > 0 && Number.isInteger(B) && B > 0
       ? { dimension_a: A, dimension_b: B } : {};
-    if (!isTargetVessel({ destination, name, ship_type: sd.Type, ...dimensions })) {
+    if (!isTargetVessel({ destination, name, imo: String(sd.ImoNumber), ship_type: sd.Type, ...dimensions })) {
       if (this.tracked.delete(mmsi)) this.pending.set(mmsi, null);
       return;
     }

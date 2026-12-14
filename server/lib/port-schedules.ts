@@ -151,6 +151,15 @@ async function read(url: string, body?: URLSearchParams) {
   return response.text();
 }
 
+async function readGebze(page: number) {
+  const command = new Deno.Command(new URL("./yilport.sh", import.meta.url), {
+    args: [String(page)], clearEnv: true,
+  });
+  const result = await command.output();
+  if (!result.success) throw Error("Gebze calendar, exit " + result.code);
+  return new TextDecoder().decode(result.stdout);
+}
+
 export async function download(key: Key) {
   const base = sources[key][1];
   if (key === "marlist") {
@@ -169,7 +178,7 @@ export async function download(key: Key) {
   if (key === "asyadata") {
     return parseCalls(key, await read(base + "api/vessels.ashx?mode=base"));
   }
-  let html = await read(base);
+  let html = key === "yil" ? await readGebze(1) : await read(base);
   const calls = parseCalls(key, html);
   if (key === "yil") {
     for (
@@ -178,7 +187,7 @@ export async function download(key: Key) {
       page++
     ) {
       if (page > 20) throw Error("Pagination limit");
-      html = await read(base + "/expected?page=" + page);
+      html = await readGebze(page);
       calls.push(...parseCalls(key, html));
     }
   }

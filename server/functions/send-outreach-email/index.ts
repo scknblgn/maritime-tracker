@@ -4,6 +4,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 import { OUTREACH_BRAND, buildOutreachEmail } from "../../shared/outreachTemplate.ts";
+import { isIgnoredEmailDomain } from "../../lib/website-crawler.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,6 +93,22 @@ export default (async (req: Request) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+  const { data: suppressionRows, error: supErr } = await supabase
+    .from("email_suppression")
+    .select("email, domain");
+  if (supErr) {
+    return new Response(JSON.stringify({ error: `Suppression listesi okunamadı: ${supErr.message}` }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  const blockedEmails = new Set<string>();
+  const blockedDomains = new Set<string>();
+  for (const row of suppressionRows ?? []) {
+    if (row.email) blockedEmails.add(String(row.email).toLowerCase().trim());
+    if (row.domain) blockedDomains.add(String(row.domain).toLowerCase().trim());
+  }
+
   const results: Array<{ mmsi: string; email: string; status: string; error?: string }> = [];
 
   for (const item of sends) {
@@ -100,6 +117,17 @@ export default (async (req: Request) => {
 
     if (!email || !mmsi || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       results.push({ mmsi, email, status: "skipped", error: "invalid mmsi or email" });
+      continue;
+    }
+
+    if (isIgnoredEmailDomain(email)) {
+      results.push({ mmsi, email, status: "skipped", error: "ignored domain" });
+      continue;
+    }
+
+    const domain = email.split("@")[1]?.toLowerCase() ?? "";
+    if (blockedEmails.has(email) || (domain && blockedDomains.has(domain))) {
+      results.push({ mmsi, email, status: "suppressed", error: "suppression list" });
       continue;
     }
 

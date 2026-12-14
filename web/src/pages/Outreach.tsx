@@ -56,6 +56,8 @@ interface OutreachCandidate {
 type SortKey = "vessel" | "imo" | "company" | "contact" | "email" | "confidence" | "status";
 type StatusFilter = "all" | "ready" | "sent" | "failed";
 
+const PAGE_STEP = 100;
+
 interface SortableHeadProps {
   label: string;
   k: SortKey;
@@ -92,6 +94,7 @@ const OutreachPage = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("vessel");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -118,26 +121,88 @@ const OutreachPage = () => {
       return;
     }
 
-    // 2) Mevcut log
-    const { data: logs } = await supabase
-      .from("email_outreach_log")
-      .select("mmsi, recipient_email, status, sent_at")
-      .order("sent_at", { ascending: false });
+    // 2) Mevcut mail geçmişi (tüm sayfalar — cursor pagination)
+    const PAGE_SIZE = 1000;
+    const logs: Array<{
+      id: string;
+      mmsi: string;
+      imo: string | null;
+      vessel_name: string | null;
+      recipient_email: string;
+      recipient_company: string | null;
+      status: string;
+      sent_at: string;
+    }> = [];
+    let lastLogId: string | null = null;
+    while (true) {
+      let logQuery = supabase
+        .from("email_outreach_log")
+        .select("id, mmsi, imo, vessel_name, recipient_email, recipient_company, status, sent_at")
+        .order("id", { ascending: true })
+        .limit(PAGE_SIZE);
+      if (lastLogId) logQuery = logQuery.gt("id", lastLogId);
+      const { data: logPage, error: logErr } = await logQuery;
+      if (logErr) {
+        toast.error("Mail geçmişi yüklenemedi: " + logErr.message);
+        break;
+      }
+      if (!logPage || logPage.length === 0) break;
+      logs.push(...logPage);
+      if (logPage.length < PAGE_SIZE) break;
+      lastLogId = logPage[logPage.length - 1].id;
+    }
 
     const sentSet = new Set<string>();
     const failedSet = new Set<string>();
     const sentAtMap = new Map<string, string>();
-    (logs || []).forEach((l) => {
-      const k = `${l.mmsi}::${(l.recipient_email || "").toLowerCase()}`;
+    const sentMetaMap = new Map<string, {
+      mmsi: string;
+      imo: string | null;
+      vesselName: string | null;
+      company: string | null;
+      email: string;
+      sentAt: string | null;
+    }>();
+
+    logs.forEach((l) => {
+      const email = String(l.recipient_email || "").trim().toLowerCase();
+      if (!email) return;
+      const k = `${l.mmsi}::${email}`;
       if (l.status === "sent") {
         sentSet.add(k);
-        if (!sentAtMap.has(k) && l.sent_at) sentAtMap.set(k, l.sent_at);
+        const prevTs = sentAtMap.get(k);
+        const nextMs = l.sent_at ? new Date(l.sent_at).getTime() : 0;
+        const prevMs = prevTs ? new Date(prevTs).getTime() : 0;
+        const isNewer = !prevTs || nextMs >= prevMs;
+        if (isNewer && l.sent_at) sentAtMap.set(k, l.sent_at);
+
+        const existing = sentMetaMap.get(k);
+        if (!existing) {
+          sentMetaMap.set(k, {
+            mmsi: l.mmsi,
+            imo: l.imo,
+            vesselName: l.vessel_name,
+            company: l.recipient_company,
+            email,
+            sentAt: l.sent_at || null,
+          });
+        } else {
+          sentMetaMap.set(k, {
+            mmsi: l.mmsi,
+            imo: (isNewer ? l.imo : existing.imo) || existing.imo || l.imo,
+            vesselName: (isNewer ? l.vessel_name : existing.vesselName) || existing.vesselName || l.vessel_name,
+            company: (isNewer ? l.recipient_company : existing.company) || existing.company || l.recipient_company,
+            email,
+            sentAt: isNewer && l.sent_at ? l.sent_at : existing.sentAt,
+          });
+        }
       } else if (l.status === "failed") {
         failedSet.add(k);
       }
     });
 
     const out: OutreachCandidate[] = [];
+    const seenKeys = new Set<string>();
     (vessels as Pick<VesselRow, "mmsi"|"imo"|"name"|"ship_type"|"dimension_a"|"dimension_b"|"destination"|"owner"|"manager"|"doc_company"|"emails"|"enrichment_status">[] || []).forEach((v) => {
       if(!isTargetVessel(v))return;
       const arr = Array.isArray(v.emails) ? (v.emails as unknown as EmailObj[]) : [];
@@ -146,6 +211,8 @@ const OutreachPage = () => {
         const email = String(e?.value || "").trim().toLowerCase();
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
         const key = `${v.mmsi}::${email}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
         out.push({
           key,
           mmsi: v.mmsi,
@@ -164,6 +231,23 @@ const OutreachPage = () => {
       });
     });
 
+    // Aktif gemi listesinden düşmüş (veya adresi değişmiş) geçmiş gönderimler
+    sentMetaMap.forEach((meta, key) => {
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      out.push({
+        key,
+        mmsi: meta.mmsi,
+        imo: meta.imo,
+        vesselName: meta.vesselName,
+        company: meta.company,
+        email: meta.email,
+        alreadySent: true,
+        failedBefore: failedSet.has(key),
+        sentAt: meta.sentAt,
+      });
+    });
+
     setCandidates(out);
     setSelected(new Set());
     setLoading(false);
@@ -171,10 +255,32 @@ const OutreachPage = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const sentTotalCount = useMemo(
+    () => candidates.filter((c) => c.alreadySent).length,
+    [candidates],
+  );
+
+  const handleShowSentChange = (v: boolean | "indeterminate") => {
+    const checked = Boolean(v);
+    setShowSent(checked);
+    if (checked && statusFilter === "ready") {
+      setStatusFilter("all");
+    } else if (!checked && statusFilter === "sent") {
+      setStatusFilter("all");
+    }
+  };
+
+  const handleStatusFilterChange = (next: StatusFilter) => {
+    setStatusFilter(next);
+    if (next === "sent") {
+      setShowSent(true);
+    }
+  };
+
   const filtered = useMemo(() => {
     const f = filter.trim().toLowerCase();
     const base = candidates.filter((c) => {
-      if (!showSent && c.alreadySent) return false;
+      if (!showSent && statusFilter !== "sent" && c.alreadySent) return false;
       // Durum filtresi
       if (statusFilter === "sent" && !c.alreadySent) return false;
       if (statusFilter === "failed" && !(c.failedBefore && !c.alreadySent)) return false;
@@ -231,6 +337,15 @@ const OutreachPage = () => {
     }
     return [...base].sort(cmp);
   }, [candidates, filter, showSent, statusFilter, sortKey, sortDir]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_STEP);
+  }, [filter, showSent, statusFilter, sortKey, sortDir, candidates]);
+
+  const visibleRows = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
+  );
 
   const sendableFiltered = useMemo(
     () => filtered.filter((c) => !c.alreadySent),
@@ -365,7 +480,7 @@ const OutreachPage = () => {
             <Mail className="h-5 w-5 text-primary" />
             <h2 className="text-lg font-semibold">E-posta kuyruğu</h2>
           </div>
-          <Badge variant="secondary">{filtered.length} aday</Badge>
+          <Badge variant="secondary">{filtered.length.toLocaleString("tr-TR")} aday</Badge>
           {selectedCount > 0 && (
             <Badge>{selectedCount} seçili</Badge>
           )}
@@ -376,7 +491,7 @@ const OutreachPage = () => {
               onChange={(e) => setFilter(e.target.value)}
               className="w-full sm:w-64"
             />
-            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+            <Select value={statusFilter} onValueChange={(v) => handleStatusFilterChange(v as StatusFilter)}>
               <SelectTrigger className="w-36">
                 <SelectValue placeholder="Durum" />
               </SelectTrigger>
@@ -387,12 +502,12 @@ const OutreachPage = () => {
                 <SelectItem value="failed">Hatalı</SelectItem>
               </SelectContent>
             </Select>
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
               <Checkbox
                 checked={showSent}
-                onCheckedChange={(v) => setShowSent(Boolean(v))}
+                onCheckedChange={handleShowSentChange}
               />
-              Gönderilmişleri göster
+              Gönderilmişleri göster ({sentTotalCount.toLocaleString("tr-TR")})
             </label>
             <Button variant="outline" size="sm" aria-label="Kuyruğu yenile" onClick={load} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -439,7 +554,7 @@ const OutreachPage = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((c) => (
+                visibleRows.map((c) => (
                   <TableRow key={c.key} className={c.alreadySent ? "opacity-60" : ""}>
                     <TableCell>
                       <Checkbox
@@ -509,6 +624,30 @@ const OutreachPage = () => {
             </TableBody>
           </Table>
         </div>
+
+        {!loading && filtered.length > visibleRows.length && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+            <span>
+              {visibleRows.length.toLocaleString("tr-TR")} / {filtered.length.toLocaleString("tr-TR")} kayıt gösteriliyor
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleCount((n) => n + PAGE_STEP)}
+              >
+                {PAGE_STEP} daha göster
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setVisibleCount(filtered.length)}
+              >
+                Tümünü göster
+              </Button>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Mail önizleme modal */}

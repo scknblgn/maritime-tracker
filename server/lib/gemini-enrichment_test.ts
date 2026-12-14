@@ -1,5 +1,6 @@
 import {
   groundedFields,
+  isRelevantMailbox,
   rankedContacts,
 } from "../functions/enrich-vessel/index.ts";
 
@@ -10,7 +11,9 @@ Deno.test("Gemini bilgisi yalnız ilgili satıra kaynak eklenmişse kabul edilir
   const fields = groundedFields({
     content: {
       parts: [{
-        text: [imo, owner, "procurement_email\tpurchasing@example.org"].join("\n"),
+        text: [imo, owner, "procurement_email\tpurchasing@example.org"].join(
+          "\n",
+        ),
       }],
     },
     groundingMetadata: {
@@ -53,5 +56,23 @@ Deno.test("Firma e-postalarını kaynakla sıralar ve tekrarları kaldırır", (
     contacts[0].source !== source || contacts[0].company !== "Example Shipping"
   ) {
     throw new Error("Firma iletişim sonuçları hatalı.");
+  }
+});
+
+Deno.test("Tanıtımla ilgisiz departmanlar elenir", () => {
+  for (
+    const local of [
+      "marinehrmum",
+      "ir",
+      "sdcorporateaccounts",
+      "dpa",
+      "chartering",
+      "telsizruhsat",
+    ]
+  ) {
+    if (isRelevantMailbox(`${local}@example.com`)) throw new Error(local);
+  }
+  if (!isRelevantMailbox("purchasing.vessel@example.com")) {
+    throw new Error("satın alma");
   }
 });

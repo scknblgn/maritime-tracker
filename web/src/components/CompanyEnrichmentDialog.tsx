@@ -98,7 +98,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
       const d = data as any;
       const status = d?.enrichment_status;
       if (status === "ok") {
-        toast({ title: "✓ Bilgi alındı", description: contactsOnly ? "Yayımlanmış firma e-postaları kaydedildi." : "Gemini araştırması güncellendi." });
+        toast({ title: "✓ Bilgi alındı", description: d?.contact_summary ? `Satın alma ${d.contact_summary.procurement} · Teknik ${d.contact_summary.technical} · Operasyon ${d.contact_summary.operations} · Genel ${d.contact_summary.general}` : "Gemini araştırması güncellendi." });
       } else if (status === "partial") {
         toast({
           title: "Kısmi başarı",

@@ -1,7 +1,8 @@
 import { forwardRef, useState } from "react";
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
-import { Building2, Mail, Globe, Loader2, RefreshCw, AlertCircle, ExternalLink, Copy, Check, Hash, Phone, MapPin } from "lucide-react";
+import { Building2, Mail, Globe, Loader2, RefreshCw, AlertCircle, ExternalLink, Copy, Check, Hash, Phone, MapPin, MessageCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { buildWhatsappLink, normalizeWhatsappNumber } from "@/lib/whatsapp";
 import {
   Dialog,
   DialogContent,
@@ -68,7 +69,17 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
 
   if (!vessel) return null;
 
-  const hasData = !!(vessel.owner || vessel.manager || vessel.docCompany || vessel.companyWebsite || vessel.companyPhone || vessel.companyAddress || (vessel.emails?.length ?? 0) > 0);
+  const hasData = !!(vessel.owner || vessel.manager || vessel.docCompany || vessel.companyWebsite || vessel.companyPhone || vessel.companyWhatsapp || vessel.companyAddress || (vessel.emails?.length ?? 0) > 0);
+  const waCompanyName = vessel.manager || vessel.docCompany || vessel.owner;
+  const verifiedWaHref = buildWhatsappLink(
+    vessel.companyWhatsapp,
+    { companyName: waCompanyName, vesselName: vessel.name, imo: vessel.imo },
+    { fromWhatsappUrl: true },
+  );
+  const phoneWaHref = !verifiedWaHref
+    ? buildWhatsappLink(vessel.companyPhone, { companyName: waCompanyName, vesselName: vessel.name, imo: vessel.imo })
+    : null;
+  const formattedWa = normalizeWhatsappNumber(vessel.companyWhatsapp, { fromWhatsappUrl: true });
   const normalizedImo = String(vessel.imo || "").trim();
   const normalizedMmsi = String(vessel.mmsi || "").trim();
   const hasValidImo = /^\d{6,8}$/.test(normalizedImo);
@@ -235,10 +246,35 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
                 )}
               </div>
               {vessel.companyPhone && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   <a href={`tel:${vessel.companyPhone.replace(/[^\d+]/g, "")}`} className="font-mono text-ocean hover:underline">
                     {vessel.companyPhone}
+                  </a>
+                  {phoneWaHref && (
+                    <a
+                      href={phoneWaHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-600/30 text-[11px] font-medium"
+                    >
+                      <MessageCircle className="h-3 w-3" /> WhatsApp dene
+                    </a>
+                  )}
+                </div>
+              )}
+              {verifiedWaHref && formattedWa && (
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  <a
+                    href={verifiedWaHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span className="font-mono">{formattedWa}</span>
+                    <span>· WhatsApp Aç</span>
                   </a>
                 </div>
               )}

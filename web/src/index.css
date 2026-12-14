@@ -137,11 +137,11 @@ body{font-weight:500}
 .wrap{width:min(92%,1350px);margin:auto}
 .mast{border-bottom:1px solid var(--line);background:#091829}
 .mast .wrap,.mast nav,.mast a,.stream,.stream div,.stream button,.tools,.controls,.region,.tools h2{display:flex;align-items:center}
-.mast .wrap{gap:4%;height:74px}
-.mast a,.stream button,.region{gap:9px}
+.mast .wrap{gap:3%;height:74px}
+.mast a,.stream button,.region{gap:8px}
 .brand{font-size:22px;font-weight:800;letter-spacing:-1px}
 .brand svg,.region,.mast a.active{color:var(--mint)}
-.mast nav{height:100%;gap:22px;color:var(--soft);font-size:14px;font-weight:650}
+.mast nav{height:100%;gap:18px;color:var(--soft);font-size:13.5px;font-weight:650}
 .mast nav a{height:100%;border-bottom:2px solid transparent;padding-top:2px}
 .mast nav a.active{border-color:var(--mint)}
 .mast nav a:hover,.stream button:hover{color:white}
@@ -231,8 +231,8 @@ body{font-weight:500}
   .wrap{width:calc(100% - 28px)}
   .mast .wrap{height:auto;flex-wrap:wrap;padding-top:13px}
   .brand{font-size:20px}
-  .mast nav{order:3;width:100%;justify-content:space-between;height:54px;gap:0;font-size:12px}
-  .mast nav a{gap:5px}
+  .mast nav{order:3;width:100%;justify-content:space-between;flex-wrap:wrap;min-height:50px;height:auto;padding-bottom:6px;gap:6px 10px;font-size:11.5px}
+  .mast nav a{gap:4px;height:auto;padding:6px 0}
   .dashboard{padding-top:16px}
   .bridge{background:radial-gradient(ellipse at 50% 62%,#12566a,#0e263e 72%)}
   .intro{padding:21px 18px;width:100%}

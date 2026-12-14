@@ -8,6 +8,7 @@ import {
   Globe,
   Loader2,
   MapPin,
+  MessageCircle,
   Phone,
   Play,
   RefreshCw,
@@ -30,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { buildWhatsappLink, normalizeWhatsappNumber } from "@/lib/whatsapp";
 
 type CompanyRow = Database["public"]["Tables"]["companies"]["Row"];
 
@@ -72,7 +74,7 @@ interface BatchStatus {
   }>;
 }
 
-type FilterMode = "all" | "with_email" | "without_email" | "with_phone";
+type FilterMode = "all" | "with_email" | "without_email" | "with_phone" | "with_whatsapp";
 
 function csvCell(val: string): string {
   const safe = /^[=+\-@]/.test(val) ? `'${val}` : val;
@@ -186,7 +188,8 @@ export default function Companies() {
     const withEmail = parsedCompanies.filter((c) => c.emails.length > 0).length;
     const emailCount = parsedCompanies.reduce((acc, c) => acc + c.emails.length, 0);
     const withPhone = parsedCompanies.filter((c) => !!c.row.phone).length;
-    return { total, withEmail, emailCount, withPhone };
+    const withWhatsapp = parsedCompanies.filter((c) => !!c.row.whatsapp).length;
+    return { total, withEmail, emailCount, withPhone, withWhatsapp };
   }, [parsedCompanies]);
 
   const filtered = useMemo(() => {
@@ -195,6 +198,7 @@ export default function Companies() {
       if (filter === "with_email" && emails.length === 0) return false;
       if (filter === "without_email" && emails.length > 0) return false;
       if (filter === "with_phone" && !row.phone) return false;
+      if (filter === "with_whatsapp" && !row.whatsapp) return false;
       if (!q) return true;
 
       const haystack = [
@@ -202,6 +206,7 @@ export default function Companies() {
         row.country ?? "",
         row.website ?? "",
         row.phone ?? "",
+        row.whatsapp ?? "",
         row.address ?? "",
         ...emails.map((e) => e.value),
         ...vessels.map((v) => `${v.name ?? ""} ${v.imo ?? ""} ${v.mmsi}`),
@@ -228,6 +233,7 @@ export default function Companies() {
       "Ülke",
       "Web Sitesi",
       "Telefon",
+      "WhatsApp",
       "Adres",
       "E-postalar",
       "Bağlı Gemiler (Ad / IMO)",
@@ -242,6 +248,7 @@ export default function Companies() {
           row.country ?? "",
           row.website ?? "",
           row.phone ?? "",
+          row.whatsapp ?? "",
           row.address ?? "",
           emails.map((e) => e.value).join(", "),
           vessels.map((v) => `${v.name || v.mmsi}${v.imo ? ` (IMO ${v.imo})` : ""}`).join(", "),
@@ -372,11 +379,12 @@ export default function Companies() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <StatCard label="Toplam Kalıcı Firma" value={stats.total} />
           <StatCard label="E-postalı Firma" value={stats.withEmail} />
           <StatCard label="Toplam E-posta" value={stats.emailCount} />
-          <StatCard label="Telefonlu Firma" value={stats.withPhone} />
+          <StatCard label="Telefonu Olan" value={stats.withPhone} />
+          <StatCard label="WhatsApp'ı Olan" value={stats.withWhatsapp} />
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
@@ -396,6 +404,7 @@ export default function Companies() {
                 ["with_email", "E-postası olanlar"],
                 ["without_email", "E-postası olmayanlar"],
                 ["with_phone", "Telefonu olanlar"],
+                ["with_whatsapp", "WhatsApp'ı olanlar"],
               ] as const
             ).map(([key, label]) => (
               <Button
@@ -547,13 +556,38 @@ export default function Companies() {
                             </a>
                           </div>
                         )}
+                        {(() => {
+                          const waNum = normalizeWhatsappNumber(row.whatsapp, { fromWhatsappUrl: true });
+                          const primaryV = vessels[0];
+                          const waHref = waNum
+                            ? buildWhatsappLink(
+                              waNum,
+                              { companyName: row.display_name, vesselName: primaryV?.name, imo: primaryV?.imo },
+                              { fromWhatsappUrl: true },
+                            )
+                            : null;
+                          if (!waNum || !waHref) return null;
+                          return (
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <a
+                                href={waHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors"
+                              >
+                                <MessageCircle className="h-3 w-3" />
+                                <span className="font-mono">{waNum}</span>
+                              </a>
+                            </div>
+                          );
+                        })()}
                         {row.address && (
                           <div className="flex items-start gap-1.5 text-muted-foreground">
                             <MapPin className="h-3 w-3 shrink-0 mt-0.5" />
                             <span>{row.address}</span>
                           </div>
                         )}
-                        {!row.website && !row.phone && !row.address && (
+                        {!row.website && !row.phone && !row.whatsapp && !row.address && (
                           <span className="text-muted-foreground">—</span>
                         )}
                       </div>

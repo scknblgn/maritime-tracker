@@ -8,6 +8,7 @@ import Companies from "./pages/Companies.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Outreach from "./pages/Outreach.tsx";
 import Reports from "./pages/Reports.tsx";
+import Whatsapp from "./pages/Whatsapp.tsx";
 
 const queryClient = new QueryClient();
 
@@ -21,6 +22,7 @@ const App = () => (
           <Route path="/" element={<Index />} />
           <Route path="/companies" element={<Companies />} />
           <Route path="/outreach" element={<Outreach />} />
+          <Route path="/whatsapp" element={<Whatsapp />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

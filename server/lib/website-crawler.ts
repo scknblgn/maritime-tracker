@@ -1,6 +1,8 @@
 // Doğrudan firma web sitesi tarayıcısı ve DNS MX doğrulayıcı.
 // Amaç: Google Arama kotasını harcamadan, bulunan resmi şirket sitesindeki
-// kamuya açık iletişim / satın alma / teknik sayfalarından kurumsal e-postaları okumak.
+// kamuya açık iletişim / satın alma / teknik sayfalarından kurumsal e-postaları ve WhatsApp hatlarını okumak.
+
+import { normalizeWhatsappNumber } from "../shared/whatsapp.ts";
 
 export interface CompanyEmail {
   value: string;
@@ -376,6 +378,35 @@ export function extractEmailsFromHtml(html: string, pageUrl: string): ExtractedP
   return [...found.values()];
 }
 
+export function extractWhatsappFromHtml(html: string): string | null {
+  if (!html) return null;
+
+  // 1) Açık WhatsApp bağlantıları (wa.me / api.whatsapp.com / web.whatsapp.com / whatsapp://)
+  for (
+    const m of html.matchAll(
+      /(?:https?:\/\/(?:wa\.me|(?:api|web)\.whatsapp\.com\/send)|whatsapp:\/\/send)[^"'<>\s]*/gi,
+    )
+  ) {
+    const cleanUrl = decodeHtmlEntities(m[0]);
+    const num = normalizeWhatsappNumber(cleanUrl, { fromWhatsappUrl: true });
+    if (num) return num;
+  }
+
+  // 2) Sayfa metninde "WhatsApp" kelimesinin hemen yanında yer alan uluslararası numaralar
+  const plainText = stripTags(html);
+  for (
+    const m of plainText.matchAll(
+      /(?:whats\s*app(?:\s*(?:no|num|number|line|chat|busines+))?[:\s|/-]{0,12}(\+?\(?\d[\d\s().-]{7,18}\d))|(?:(\+\d[\d\s().-]{7,18}\d)\s*[\(\[-]{0,3}\s*whats\s*app)/gi,
+    )
+  ) {
+    const rawCandidate = m[1] || m[2];
+    const num = normalizeWhatsappNumber(rawCandidate);
+    if (num) return num;
+  }
+
+  return null;
+}
+
 export type DnsResolver = (domain: string, recordType: "MX" | "A") => Promise<unknown[]>;
 
 const mxCache = new Map<string, { expires: number; valid: boolean | undefined }>();
@@ -501,29 +532,31 @@ export interface CrawlOptions {
   budgetMs?: number;
 }
 
-export async function crawlCompanyWebsite(
+export async function crawlCompanyWebsiteDetails(
   websiteUrl: string,
   companyName: string,
   options: CrawlOptions = {},
-): Promise<CompanyEmail[]> {
+): Promise<{ emails: CompanyEmail[]; whatsapp: string | null }> {
   const allowLocalTest = options.allowLocalTest ?? false;
   const origin = normalizeWebsiteUrl(websiteUrl, allowLocalTest);
-  if (!origin) return [];
+  if (!origin) return { emails: [], whatsapp: null };
 
   const fetchImpl = options.fetchImpl ?? fetch;
   const maxPages = options.maxPages ?? 6;
   const deadline = Date.now() + (options.budgetMs ?? 15_000);
   const siteDomain = extractDomain(origin);
-  if (!siteDomain) return [];
+  if (!siteDomain) return { emails: [], whatsapp: null };
 
   const visited = new Set<string>();
   const collected: ExtractedPageEmail[] = [];
+  let foundWhatsapp: string | null = null;
 
   const home = await fetchHtmlLimited(origin, fetchImpl);
-  if (!home) return [];
+  if (!home) return { emails: [], whatsapp: null };
   visited.add(origin);
   visited.add(home.url);
   collected.push(...extractEmailsFromHtml(home.html, home.url));
+  foundWhatsapp = extractWhatsappFromHtml(home.html);
 
   const discoveredLinks = extractCandidateLinks(home.html, origin, siteDomain);
   const fallbackPaths = ["/contact", "/contact-us", "/iletisim", "/about", "/purchasing", "/technical"];
@@ -544,14 +577,17 @@ export async function crawlCompanyWebsite(
     pagesFetched++;
     if (!page) continue;
     collected.push(...extractEmailsFromHtml(page.html, page.url));
+    if (!foundWhatsapp) {
+      foundWhatsapp = extractWhatsappFromHtml(page.html);
+    }
 
-    // Satın alma veya Teknik bulunduysa ve en az 2 sayfa gezildiyse erken dur
+    // Satın alma/Teknik e-posta ve WhatsApp bulunduysa erken dur
     const hasHighValue = collected.some((e) => {
       if (!isLikelySharedMailbox(e.value, e.context)) return false;
       const type = classifyMailboxType(e.value, e.context);
       return type === "Satın alma" || type === "Teknik";
     });
-    if (hasHighValue && pagesFetched >= 2) break;
+    if (hasHighValue && foundWhatsapp && pagesFetched >= 2) break;
   }
 
   // Kurumsal domain adresi var mı kontrol et (varsa webmail yedekleri elenir)
@@ -595,8 +631,20 @@ export async function crawlCompanyWebsite(
     }
   }
 
-  return [...deduped.values()]
-    .sort((a, b) => b._score - a._score)
-    .slice(0, 4)
-    .map(({ _score: _, ...rest }) => rest);
+  return {
+    emails: [...deduped.values()]
+      .sort((a, b) => b._score - a._score)
+      .slice(0, 4)
+      .map(({ _score: _, ...rest }) => rest),
+    whatsapp: foundWhatsapp,
+  };
+}
+
+export async function crawlCompanyWebsite(
+  websiteUrl: string,
+  companyName: string,
+  options: CrawlOptions = {},
+): Promise<CompanyEmail[]> {
+  const { emails } = await crawlCompanyWebsiteDetails(websiteUrl, companyName, options);
+  return emails;
 }

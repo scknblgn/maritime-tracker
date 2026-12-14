@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 import {
   type CompanyEmail,
-  crawlCompanyWebsite,
+  crawlCompanyWebsiteDetails,
   extractDomain,
   FREE_WEBMAIL_DOMAINS,
   hasValidMx,
@@ -10,6 +10,7 @@ import {
   isRelevantMailbox,
   normalizeWebsiteUrl,
 } from "../../lib/website-crawler.ts";
+import { normalizeWhatsappNumber } from "../../shared/whatsapp.ts";
 import {
   findCachedCompany,
   isLikelyOffshoreShell,
@@ -43,6 +44,7 @@ const fields = [
   "owner_country",
   "company_website",
   "company_phone",
+  "company_whatsapp",
   "company_address",
   "procurement_email",
   "technical_email",
@@ -179,6 +181,7 @@ async function searchCompanyContacts(
   contacts: CompanyEmail[];
   discoveredWebsite: string | null;
   discoveredPhone: string | null;
+  discoveredWhatsapp: string | null;
   discoveredAddress: string | null;
 }> {
   const siteHint = hints.website
@@ -190,14 +193,14 @@ async function searchCompanyContacts(
   const found = groundedFields(
     await search(
       key,
-      `Find public business contact emails, phone number, street address and official website for this exact maritime company using Google Search.
+      `Find public business contact emails, phone number, published WhatsApp number (if listed on the company contact page or wa.me link), street address and official website for this exact maritime company using Google Search.
 Company: ${JSON.stringify(company)}. Vessel used solely to distinguish similarly named companies: ${
         JSON.stringify(vesselName)
       }. IMO: ${imo || "unknown"}.
 ${siteHint} ${phoneHint} ${addrHint}
 Search for the official contact page and separately for purchasing, procurement, technical and operations contacts. Also check maritime registries, directories, shipbuilder/port lists and published PDFs when the company has no dedicated website.
-Return shared department or company mailboxes only (corporate domain preferred; if the company uses an official company webmail published with its address/phone, return that). An address must appear literally in the cited source. Exclude personal staff emails, crewing, HR, recruitment, investor relations, press, chartering, DPA, legal, finance, sales, marketing, regulatory and licensing addresses, guessed addresses, contact forms, and similarly named unrelated organizations.
-Respond with plain text lines: exact key, TAB, value, with a Google Search citation attached to each line. Allowed keys: company_website, company_phone, company_address, procurement_email, technical_email, operations_email, general_email. No other text.`,
+Return shared department or company mailboxes only (corporate domain preferred; if the company uses an official company webmail published with its address/phone, return that). An address or WhatsApp number must appear literally in the cited source (never guess). Exclude personal staff emails, crewing, HR, recruitment, investor relations, press, chartering, DPA, legal, finance, sales, marketing, regulatory and licensing addresses, guessed addresses, contact forms, and similarly named unrelated organizations.
+Respond with plain text lines: exact key, TAB, value, with a Google Search citation attached to each line. Allowed keys: company_website, company_phone, company_whatsapp, company_address, procurement_email, technical_email, operations_email, general_email. No other text.`,
     ),
   );
 
@@ -214,6 +217,7 @@ Respond with plain text lines: exact key, TAB, value, with a Google Search citat
     contacts: rankedContacts(found, company),
     discoveredWebsite,
     discoveredPhone: firstGroundedValue(found, "company_phone"),
+    discoveredWhatsapp: normalizeWhatsappNumber(firstGroundedValue(found, "company_whatsapp")),
     discoveredAddress: firstGroundedValue(found, "company_address"),
   };
 }
@@ -295,7 +299,7 @@ function buildVesselPrompt(
       JSON.stringify(vesselName.slice(0, 100))
     }).
 ${docHint}
-Important: If the registered owner is an offshore or single-ship shell company (e.g., ending in -MAI, -PAN, -LIB, -SEY, Marshall Islands, St. Kitts & Nevis), separately identify the real Commercial Manager, Technical Manager, or ISM DOC Manager operating the ship, and return THAT operating manager's official website, office phone number (company_phone) and street address (company_address). Never return a ship tracking site like MarineTraffic/VesselFinder as company_website.
+Important: If the registered owner is an offshore or single-ship shell company (e.g., ending in -MAI, -PAN, -LIB, -SEY, Marshall Islands, St. Kitts & Nevis), separately identify the real Commercial Manager, Technical Manager, or ISM DOC Manager operating the ship, and return THAT operating manager's official website, office phone number (company_phone), published WhatsApp number (company_whatsapp, if any) and street address (company_address). Never return a ship tracking site like MarineTraffic/VesselFinder as company_website.
 Return plain text with one fact per line: exact key, TAB, value. Attach search citations to each line. No Markdown, headings or explanations. Keys: ${
       fields.filter((f) => !f.endsWith("_email")).join(", ")
     }. Omit anything uncertain or conflicting.`;
@@ -342,7 +346,7 @@ export default async function handler(req: Request) {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
   const { data: vessel, error } = await db.from("vessels").select(
-    "mmsi,imo,name,flag,manager,owner,doc_company,owner_country,company_website,company_phone,company_address,emails",
+    "mmsi,imo,name,flag,manager,owner,doc_company,owner_country,company_website,company_phone,company_whatsapp,company_address,emails",
   ).eq("mmsi", mmsi).maybeSingle();
   if (error || !vessel) {
     return reply({ error: "Gemi kaydı okunamadı." }, error ? 500 : 404);
@@ -432,6 +436,13 @@ export default async function handler(req: Request) {
         sources.company_website = found.get(field)!.get(value)!;
         continue;
       }
+      if (field === "company_whatsapp") {
+        const cleanWa = normalizeWhatsappNumber(value);
+        if (!cleanWa) continue;
+        updates.company_whatsapp = cleanWa;
+        sources.company_whatsapp = found.get(field)!.get(value)!;
+        continue;
+      }
       updates[field] = value;
       sources[field] = found.get(field)!.get(value)!;
     }
@@ -470,6 +481,7 @@ export default async function handler(req: Request) {
     String(updates.company_website ?? vessel.company_website ?? ""),
   );
   const step1Phone = String(updates.company_phone ?? vessel.company_phone ?? "").trim() || null;
+  const step1Whatsapp = normalizeWhatsappNumber(String(updates.company_whatsapp ?? vessel.company_whatsapp ?? "")) || null;
   const step1Address = String(updates.company_address ?? vessel.company_address ?? "").trim() || null;
   const managerName = String(updates.manager ?? vessel.manager ?? "").trim();
   const docName = String(updates.doc_company ?? vessel.doc_company ?? "").trim();
@@ -517,6 +529,9 @@ export default async function handler(req: Request) {
       if (!updates.company_phone && cached.phone) {
         updates.company_phone = cached.phone;
       }
+      if (!updates.company_whatsapp && cached.whatsapp) {
+        updates.company_whatsapp = cached.whatsapp;
+      }
       if (!updates.company_address && cached.address) {
         updates.company_address = cached.address;
       }
@@ -530,15 +545,17 @@ export default async function handler(req: Request) {
 
     let companySite = cached?.website || (idx === 0 ? step1Website : null);
     let companyPhone = cached?.phone || (idx === 0 ? step1Phone : null);
+    let companyWhatsapp = cached?.whatsapp || (idx === 0 ? step1Whatsapp : null);
     let companyAddress = cached?.address || (idx === 0 ? step1Address : null);
     let firmContacts: CompanyEmail[] = [];
     let didCrawl = false;
 
     // Katman 2: Bilinen resmi web sitesini doğrudan tara (0 Google Arama kotası)
     if (companySite) {
-      const crawled = await crawlCompanyWebsite(companySite, cleanCompany);
+      const crawled = await crawlCompanyWebsiteDetails(companySite, cleanCompany);
       didCrawl = true;
-      firmContacts = mergeCompanyEmails(cleanCompany, crawled);
+      firmContacts = mergeCompanyEmails(cleanCompany, crawled.emails);
+      if (!companyWhatsapp && crawled.whatsapp) companyWhatsapp = crawled.whatsapp;
     }
 
     const hasPrimaryDept = firmContacts.some(
@@ -546,7 +563,7 @@ export default async function handler(req: Request) {
     );
 
     // Katman 3: Satın alma / Teknik bulunmadıysa Gemini + Google Arama yedeği
-    if (!hasPrimaryDept) {
+    if (!hasPrimaryDept || !companyWhatsapp) {
       try {
         const searchRes = await searchCompanyContacts(
           key,
@@ -557,12 +574,16 @@ export default async function handler(req: Request) {
         );
         if (!companySite && searchRes.discoveredWebsite) {
           companySite = searchRes.discoveredWebsite;
-          const crawledNewSite = await crawlCompanyWebsite(companySite, cleanCompany);
+          const crawledNewSite = await crawlCompanyWebsiteDetails(companySite, cleanCompany);
           didCrawl = true;
-          firmContacts = mergeCompanyEmails(cleanCompany, crawledNewSite, firmContacts);
+          firmContacts = mergeCompanyEmails(cleanCompany, crawledNewSite.emails, firmContacts);
+          if (!companyWhatsapp && crawledNewSite.whatsapp) companyWhatsapp = crawledNewSite.whatsapp;
         }
         if (!companyPhone && searchRes.discoveredPhone) {
           companyPhone = searchRes.discoveredPhone;
+        }
+        if (!companyWhatsapp && searchRes.discoveredWhatsapp) {
+          companyWhatsapp = searchRes.discoveredWhatsapp;
         }
         if (!companyAddress && searchRes.discoveredAddress) {
           companyAddress = searchRes.discoveredAddress;
@@ -594,7 +615,7 @@ export default async function handler(req: Request) {
     }
 
     if (
-      firmContacts.length > 0 || companySite || companyPhone || companyAddress ||
+      firmContacts.length > 0 || companySite || companyPhone || companyWhatsapp || companyAddress ||
       !isLikelyOffshoreShell(rawCompany)
     ) {
       await upsertCompany(db, {
@@ -602,6 +623,7 @@ export default async function handler(req: Request) {
         country: String(updates.owner_country ?? vessel.owner_country ?? "") || null,
         website: companySite,
         phone: companyPhone,
+        whatsapp: companyWhatsapp,
         address: companyAddress,
         emails: firmContacts,
         vessel: buildVesselRef(rawCompany),
@@ -613,6 +635,9 @@ export default async function handler(req: Request) {
       }
       if (!updates.company_phone && companyPhone) {
         updates.company_phone = companyPhone;
+      }
+      if (!updates.company_whatsapp && companyWhatsapp) {
+        updates.company_whatsapp = companyWhatsapp;
       }
       if (!updates.company_address && companyAddress) {
         updates.company_address = companyAddress;

@@ -67,6 +67,7 @@ interface CandidateVessel {
   owner: string | null;
   company_website: string | null;
   company_phone: string | null;
+  company_whatsapp: string | null;
   company_address: string | null;
   emails: unknown;
   ship_type: number | null;
@@ -129,6 +130,7 @@ async function runBatch(
           if (mrv?.flag && !v.flag) patch.flag = mrv.flag;
           if (!v.company_website && cachedHit.website) patch.company_website = cachedHit.website;
           if (!v.company_phone && cachedHit.phone) patch.company_phone = cachedHit.phone;
+          if (!v.company_whatsapp && cachedHit.whatsapp) patch.company_whatsapp = cachedHit.whatsapp;
           if (!v.company_address && cachedHit.address) patch.company_address = cachedHit.address;
 
           const { error: upErr } = await db.from("vessels").update(patch).eq("mmsi", v.mmsi);
@@ -303,7 +305,7 @@ export default async function handler(req: Request) {
   const { data: rows, error } = await db
     .from("vessels")
     .select(
-      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_address, emails, ship_type, dimension_a, dimension_b, destination, eta, last_seen_at",
+      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_whatsapp, company_address, emails, ship_type, dimension_a, dimension_b, destination, eta, last_seen_at",
     )
     .order("last_seen_at", { ascending: false })
     .limit(2000);

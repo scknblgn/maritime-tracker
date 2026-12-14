@@ -15,6 +15,7 @@ import {
   type MailboxType,
   normalizeWebsiteUrl,
 } from "./website-crawler.ts";
+import { normalizeWhatsappNumber } from "../shared/whatsapp.ts";
 
 export { extractDomain, isBlockedDirectoryHost, normalizeWebsiteUrl, type CompanyEmail };
 
@@ -147,6 +148,7 @@ export interface CompanyRecord {
   website?: string | null;
   domain?: string | null;
   phone?: string | null;
+  whatsapp?: string | null;
   address?: string | null;
   emails: CompanyEmail[];
   vessels: CompanyVesselRef[];
@@ -226,7 +228,7 @@ export async function findCachedCompany(
   try {
     const { data, error } = await db
       .from("companies")
-      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, vessels, source, last_crawled_at")
+      .select("id, normalized_name, display_name, country, website, domain, phone, whatsapp, address, emails, vessels, source, last_crawled_at")
       .eq("normalized_name", normalized)
       .maybeSingle();
 
@@ -250,6 +252,7 @@ export async function upsertCompany(
     country?: string | null;
     website?: string | null;
     phone?: string | null;
+    whatsapp?: string | null;
     address?: string | null;
     emails?: Array<Partial<CompanyEmail>>;
     vessel?: CompanyVesselRef | null;
@@ -266,6 +269,7 @@ export async function upsertCompany(
   const website = cleanWebsite || existing?.website || null;
   const domain = website ? extractDomain(website) : existing?.domain || null;
   const phone = entry.phone?.trim() || existing?.phone || null;
+  const whatsapp = normalizeWhatsappNumber(entry.whatsapp) || normalizeWhatsappNumber(existing?.whatsapp) || null;
   const address = entry.address?.trim() || existing?.address || null;
   const emails = mergeCompanyEmails(entry.name, entry.emails, existing?.emails);
   const vessels = mergeCompanyVessels(
@@ -282,6 +286,7 @@ export async function upsertCompany(
     website,
     domain,
     phone,
+    whatsapp,
     address,
     emails,
     vessels,
@@ -294,7 +299,7 @@ export async function upsertCompany(
     const { data, error } = await db
       .from("companies")
       .upsert(payload, { onConflict: "normalized_name" })
-      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, vessels, source, last_crawled_at")
+      .select("id, normalized_name, display_name, country, website, domain, phone, whatsapp, address, emails, vessels, source, last_crawled_at")
       .maybeSingle();
     if (error || !data) return null;
     return {
@@ -329,6 +334,7 @@ export async function backfillCompaniesFromDb(
     country?: string | null;
     website?: string | null;
     phone?: string | null;
+    whatsapp?: string | null;
     address?: string | null;
     emails: Partial<CompanyEmail>[];
     vessels: CompanyVesselRef[];
@@ -355,7 +361,7 @@ export async function backfillCompaniesFromDb(
   // 1) Mevcut gemi kayıtları
   const { data: vessels } = await db
     .from("vessels")
-    .select("mmsi, imo, name, flag, manager, doc_company, owner, owner_country, company_website, company_phone, company_address, emails, last_seen_at")
+    .select("mmsi, imo, name, flag, manager, doc_company, owner, owner_country, company_website, company_phone, company_whatsapp, company_address, emails, last_seen_at")
     .limit(5000);
 
   for (const v of vessels ?? []) {
@@ -380,6 +386,8 @@ export async function backfillCompaniesFromDb(
         const site = typeof v.company_website === "string" ? normalizeWebsiteUrl(v.company_website) : null;
         if (site && !b.website) b.website = site;
         if (v.company_phone && !b.phone) b.phone = String(v.company_phone);
+        const wa = typeof v.company_whatsapp === "string" ? normalizeWhatsappNumber(v.company_whatsapp) : null;
+        if (wa && !b.whatsapp) b.whatsapp = wa;
         if (v.company_address && !b.address) b.address = String(v.company_address);
         if (vesselRef) b.vessels.push(vesselRef);
         b.sources.add("vessels");
@@ -448,6 +456,7 @@ export async function backfillCompaniesFromDb(
       country: bucket.country,
       website: bucket.website,
       phone: bucket.phone,
+      whatsapp: bucket.whatsapp,
       address: bucket.address,
       emails: bucket.emails,
       vessels: bucket.vessels,

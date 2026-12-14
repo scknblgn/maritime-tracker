@@ -78,7 +78,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
   const canEnrich = hasValidManualImo || hasValidImo || hasValidMmsi;
   const imoMissing = !hasValidImo;
 
-  const handleEnrich = async () => {
+  const handleEnrich = async (contactsOnly = false) => {
     if (!canEnrich) {
       toast({ title: "Geçersiz tanımlayıcı", description: "Bu gemi için geçerli IMO veya MMSI bulunmuyor.", variant: "destructive" });
       return;
@@ -86,7 +86,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("enrich-vessel", {
-        body: { imo: effectiveImo, mmsi: normalizedMmsi, name: vessel.name },
+        body: { imo: effectiveImo, mmsi: normalizedMmsi, name: vessel.name, contacts_only: contactsOnly },
       });
       if (error) throw new Error(await getInvokeErrorMessage(error) || "Veri alınamadı.");
       if (!data) throw new Error("Boş cevap");
@@ -98,7 +98,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
       const d = data as any;
       const status = d?.enrichment_status;
       if (status === "ok") {
-        toast({ title: "✓ Bilgi alındı", description: "Gemini firma bilgileri güncellendi." });
+        toast({ title: "✓ Bilgi alındı", description: contactsOnly ? "Yayımlanmış firma e-postaları kaydedildi." : "Gemini araştırması güncellendi." });
       } else if (status === "partial") {
         toast({
           title: "Kısmi başarı",
@@ -183,7 +183,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
                 ? <>Son güncelleme: {new Date(vessel.enrichedAt).toLocaleString("tr-TR")}</>
                 : "Henüz sorgulanmadı"}
             </div>
-            <Button size="sm" onClick={handleEnrich} disabled={loading || !canEnrich}>
+            <Button size="sm" onClick={() => handleEnrich()} disabled={loading || !canEnrich}>
               {loading ? (
                 <><Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> Sorgulanıyor…</>
               ) : hasData ? (
@@ -242,6 +242,11 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
                   <Badge variant="secondary" className="text-[10px]">{vessel.emails.length}</Badge>
                 )}
               </h3>
+              {(vessel.owner || vessel.manager || vessel.docCompany) && (
+                <Button size="sm" variant="outline" onClick={() => handleEnrich(true)} disabled={loading || !hasValidMmsi}>
+                  E-posta ara
+                </Button>
+              )}
               {vessel.emails && vessel.emails.length > 0 && (
                 <Button size="sm" variant="outline" onClick={copyAllEmails} className="h-7 text-xs">
                   <Copy className="h-3 w-3 mr-1" /> Hepsini kopyala
@@ -264,6 +269,11 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
                           </Badge>
                         )}
                       </div>
+                      {e.source?.startsWith("https://") && (
+                        <a className="text-xs text-muted-foreground hover:underline" href={e.source} target="_blank" rel="noreferrer">
+                          {e.company ? `${e.company} · Kaynak` : "Kaynak"}
+                        </a>
+                      )}
                       {(e.first_name || e.last_name || e.position) && (
                         <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                           {[e.first_name, e.last_name].filter(Boolean).join(" ")}

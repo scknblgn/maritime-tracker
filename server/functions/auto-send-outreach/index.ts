@@ -29,6 +29,7 @@ const ACTIVE_HOUR_START = 8;   // 08:00 dahil
 const ACTIVE_HOUR_END = 20;    // 20:00 hariç
 
 interface VesselEmail {
+  company?: string;
   value: string;
   type?: string;
   confidence?: number;
@@ -229,7 +230,7 @@ export default (async (req: Request) => {
     if (!nextEmail) continue;
 
     // 7. send-outreach-email function'ını çağır
-    const company = v.owner || v.manager || v.doc_company || null;
+    const company = nextEmail.company || v.owner || v.manager || v.doc_company || null;
     const sendBody = {
       sends: [{
         mmsi: v.mmsi,

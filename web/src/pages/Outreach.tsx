@@ -27,6 +27,7 @@ import { buildOutreachEmail, OUTREACH_BRAND } from "@/lib/outreachTemplate";
 type VesselRow = Database["public"]["Tables"]["vessels"]["Row"];
 
 interface EmailObj {
+  company?: string;
   value: string;
   type?: string;
   confidence?: number;
@@ -150,7 +151,7 @@ const OutreachPage = () => {
           mmsi: v.mmsi,
           imo: v.imo,
           vesselName: v.name,
-          company,
+          company: e.company || company,
           email,
           contactName: [e.first_name, e.last_name].filter(Boolean).join(" ").trim() || undefined,
           firstName: e.first_name || undefined,

@@ -7,6 +7,8 @@ import { getShipTypeName } from "@/lib/shipTypes";
 type VesselRow = Database["public"]["Tables"]["vessels"]["Row"];
 
 export interface VesselEmail {
+  source?: string;
+  company?: string;
   value: string;
   type?: string;
   confidence?: number;

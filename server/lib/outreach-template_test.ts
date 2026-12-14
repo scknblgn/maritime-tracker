@@ -30,7 +30,7 @@ Deno.test("buildOutreachEmail yeni şablonu üretir ve HTML kaçışı yapar", (
   if (built.html.includes("<script>")) {
     throw new Error("HTML içinde kaçış yapılmamış <script> var");
   }
-  for (const needle of ["supply.jpg", "safety.jpg", "repair.jpg", "https://wa.me/905325430475", "unsubscribe?e=a&amp;t=b"]) {
+  for (const needle of ["supply.jpg", "safety.jpg", "repair.jpg", "https://wa.me/905325430475", "wa.me/905325430475", "unsubscribe?e=a&amp;t=b"]) {
     if (!built.html.includes(needle)) {
       throw new Error(`HTML çıktısında eksik: ${needle}`);
     }

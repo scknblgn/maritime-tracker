@@ -1,5 +1,11 @@
 import { parseCalls } from "./port-schedules.ts";
-import { isTargetVessel, turkishPort } from "../shared/turkishPorts.ts";
+import {
+  coastalPorts,
+  isTargetVessel,
+  isYardDestination,
+  portRegion,
+  turkishPort,
+} from "../shared/turkishPorts.ts";
 import { VoyageQueue } from "./ais-collector.ts";
 
 function check(ok: unknown) {
@@ -110,4 +116,81 @@ Deno.test("Sadece beklenen seferler, yerel saat ve IMO", () => {
     rejected = true;
   }
   check(rejected);
+});
+
+Deno.test("Kıyı bölgeleri ve liman kodları", () => {
+  for (const [region, ports] of Object.entries(coastalPorts)) {
+    for (const port of ports) {
+      if (portRegion(port) !== region || turkishPort(port) !== port) {
+        throw Error(port + " -> " + turkishPort(port));
+      }
+    }
+  }
+  for (
+    const [raw, expected] of Object.entries({
+      "TR MAR": "MARMARA EREGLISI",
+      "TRMRM": "MARMARIS",
+      "TRERE": "EREGLI",
+      "KDZ. EREĞLİ": "EREGLI",
+      "TR BTN": "BARTIN",
+      "TRDLV": "DILOVASI",
+      "TR ANC": "ALSANCAK",
+      "TR YUM": "YUMURTALIK",
+      "BRSSZ > ÇAMBURNU": "CAMBURNU",
+      "YEŞİLYURT PORT": "YESILYURT",
+      "TRABZONPORT": "TRABZON",
+      "TOROSPORT SAMSUN": "TOROS SAMSUN",
+      "TRSUR": "SURMENE",
+      "SOCAR ALIAGA": "SOCAR TERMINAL",
+      "İskenderun Limakport": "LIMAKPORT",
+      "TRKSP": "KARASU",
+    })
+  ) {
+    if (turkishPort(raw) !== expected) {
+      throw Error(raw + " -> " + turkishPort(raw));
+    }
+  }
+});
+Deno.test("Tersane beyanı şehirden ve kalkıştan ayrılır", () => {
+  for (
+    const raw of [
+      "EREGLI SHIPYARD",
+      "MED YILMAZ",
+      "BULUT TERSANESİ",
+      "TRABZON SHIPYARD",
+      "SEFINE",
+      "TUZLA S/Y",
+      "AKDENİZ TERSANESİ",
+      "GEMAK ALTINOVA",
+      "YALOVA SHIPYARD",
+      "UZMAR",
+      "İÇDAŞ SHIPYARD",
+    ]
+  ) {
+    const port = turkishPort(raw);
+    if (!port || !isYardDestination(raw, port)) throw Error(raw);
+    check(!turkishPort(raw + ">NLRTM"));
+  }
+  for (
+    const raw of ["BULUT", "ATLAS", "ADA", "DAMEN", "TRIESTE", "GEMAK/EGPSD"]
+  ) check(!turkishPort(raw));
+  check(!isYardDestination("GEMAK>TRTUZ", "TUZLA"));
+  check(!isTargetVessel({ ship_type: 37, destination: "GEMAK" }));
+});
+Deno.test("Trabzon ve Mardaş yalnız beklenen ticari gemileri alır", () => {
+  const row = (name: string, type: string) =>
+    "<tr><td>" + name + "</td><td>" + type +
+    "</td><td></td><td>110</td><td></td><td>19.12.2026</td><td>13:01</td><td>1</td></tr>";
+  for (const key of ["trabzon", "mardas"] as const) {
+    const calls = parseCalls(
+      key,
+      "<table>Yanaşma Tarih" + row("ARRIVED", "Yük") +
+        "</table><table>Beklenen Tarih" + row("EXPECTED", "Yük") +
+        row("EXCLUDED", "Yat") + row(".DOLUM", "") + "</table>",
+    );
+    check(
+      calls.length === 1 && calls[0].name === "EXPECTED" &&
+        calls[0].time === "2026-12-19T13:01",
+    );
+  }
 });

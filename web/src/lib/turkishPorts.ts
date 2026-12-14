@@ -156,7 +156,18 @@ Object.assign(codes, {
   BAR: "BARTIN",
   FIL: "FILYOS",
   BOD: "BODRUM",
-  MAR: "MARMARIS",
+  // Additional UN/LOCODE locations used as maritime destinations. TRMRM is Marmaris.
+  MAR: "MARMARA EREGLISI",
+  BTN: "BARTIN",
+  API: "ALAPLI",
+  ANC: "ALSANCAK",
+  BIG: "BIGA",
+  DLV: "DILOVASI",
+  LAP: "LAPSEKI",
+  SRK: "SARKOY",
+  PAY: "PAYAS",
+  ZIN: "ERZIN",
+  YUM: "YUMURTALIK",
   AKS: "AKSAZ",
   CEY: "CEYHAN",
   TFZ: "TUZLA",
@@ -186,6 +197,7 @@ const names = new Set([
   "TURKEY",
 ]);
 const aliases: Record<string, string> = {
+  "PORT OF KARASU": "KARASU",
   "EVYAP PORT /KOCAELI": "EVYAP",
   "ASYA PORT": "ASYAPORT",
   TURKEY: "TURKIYE",
@@ -197,16 +209,140 @@ const lookup = new Map<string, string>();
 for (const name of names) lookup.set(name, aliases[name] ?? name);
 for (const [code, name] of Object.entries(codes)) lookup.set("TR" + code, aliases[name] ?? name);
 
+export const holidayPorts = new Set([
+  "BODRUM", "GOCEK", "DATCA", "FETHIYE", "MARMARIS", "BOZBURUN", "KAS", "KEMER",
+  "ALTINKUM", "AYVALIK", "HISARONU", "CESME", "KUSADASI", "ALANYA",
+]);
+
+// Commercial destinations from TÜRKLİM and GİSBİR. A regional grouping is
+// not evidence that a vessel has booked a particular berth or repair yard.
+export const coastalPorts: Record<string, string[]> = {
+  "Karadeniz": [
+    "IGNEADA", "SILE", "KEFKEN", "KARASU", "ALAPLI", "EREGLI", "ERDEMIR", "ZONGULDAK", "CATALAGZI",
+    "MUSLU", "EREN ENERJI", "FILYOS", "BARTIN", "AMASRA", "CIDE", "INEBOLU", "AYANCIK",
+    "SINOP", "GERZE", "SAMSUN", "SAMSUNPORT", "TEKKEKOY", "YESILYURT", "TOROS SAMSUN",
+    "UNYE", "FATSA", "ORDU", "GIRESUN", "TIREBOLU", "GORELE", "VAKFIKEBIR", "AKCAABAT",
+    "TRABZON", "SURMENE", "CAMBURNU", "YENIAY", "RIZE", "RIPORT", "HOPA",
+  ],
+  "Marmara": [
+    "ISTANBUL", "AMBARLI", "MARPORT", "KUMPORT", "MARDAS", "ZEYTINBURNU", "ZEYPORT",
+    "HAYDARPASA", "PENDIK", "KARTAL", "TUZLA", "YALOVA", "ALTINOVA", "HERSEK", "BASISKELE",
+    "KOCAELI", "IZMIT", "KORFEZ", "HEREKE", "DERINCE", "SAFIPORT", "EVYAP", "YARIMCA",
+    "DP WORLD YARIMCA", "GEBZE", "DARICA", "DILOVASI", "DILISKELESI", "YILPORT", "YILPORT KORFEZ",
+    "POLIPORT", "SOLVENTAS", "LIMAS", "BELDEPORT", "EFESANPORT", "ALTINTEL", "AUTOPORT",
+    "YENIKOY", "YENIKOY-AUTOPORT", "TUTUNCIFTLIK", "GEMLIK", "GEMPORT", "BORUSAN PORT", "RODAPORT",
+    "MUDANYA", "BANDIRMA", "ERDEK", "TEKIRDAG", "ASYAPORT", "MARTAS", "MARMARA EREGLISI",
+    "BARBAROS", "CEYPORT TEKIRDAG", "CANAKKALE", "GELIBOLU", "KARABIGA", "BIGA", "DEGIRMENCIK",
+    "ICDAS JETTY", "BEKIRLI", "LAPSEKI", "MARMARA ADASI", "SARAYLAR", "SILIVRI", "SARKOY",
+  ],
+  "Ege": [
+    "ALIAGA", "NEMRUT", "NEMPORT", "BATILIMAN", "PETKIM", "SOCAR TERMINAL", "STAR RAFINERI",
+    "EGE GUBRE", "IDC LIMANI", "IZMIR", "ALSANCAK", "DIKILI", "FOCA", "GULLUK", "AKCAY",
+    "CESME", "KUSADASI", "BODRUM", "AYVALIK", "URLA", "DATCA", "MARMARIS", "BOZCAADA", "GOKCEADA",
+  ],
+  "Akdeniz": [
+    "ANTALYA", "QTERMINALS ANTALYA", "ASBAS", "FINIKE", "FETHIYE", "GOCEK", "ALANYA", "ANAMUR",
+    "TASUCU", "CEYPORT TASUCU", "YESILOVACIK", "MERSIN", "MERSIN-FREE ZONE", "MESBAS",
+    "ADANA", "YUMURTALIK", "CEYHAN", "BOTAS", "TOROS CEYHAN", "HUNUTLU", "DORTYOL",
+    "ISKENDERUN", "ISKENDERUN BAY", "LIMAKPORT", "ISDEMIR", "ASSAN PORT", "ATAKAS", "EKINCILER",
+    "SARISEKI", "PAYAS", "ERZIN", "SAMANDAG",
+  ],
+};
+
+// Unqualified names such as ADA and ATLAS are too ambiguous without a yard marker.
+const yards: Record<string, string[]> = {
+  "Karadeniz": ["EREGLI", "MED YILMAZ", "BULUT", "BASARAN", "TRABZON"],
+  "Marmara": [
+    "ADA", "ANADOLU", "ART", "ASTAS", "CEKSAN", "CELIKTRANS", "CINDEMIR", "DEARSAN", "DENTAS",
+    "DESAN", "GEMAK", "GEMAK TGE", "GEMAK ALTINOVA", "GISAN", "GISAN ALTINOVA", "HIDRODINAMIK",
+    "ISTANBUL", "KUZEY STAR", "RMK MARINE", "SANMAR", "SEDEF", "SELAH", "TK TUZLA", "TORLAK",
+    "TURKTER", "YONCA", "ARGEM", "URSA", "ARI", "AYKIN", "BESIKTAS", "BOGAZICI", "CEMRE",
+    "DOGRUYOL", "GURDESAN", "HATSAN", "HERSEK", "HICRI ERCILI", "OZATA", "SEFINE", "TERSAN",
+    "ATLAS", "UZMAR", "NORSE", "GELIBOLU", "ICDAS",
+  ],
+  "Akdeniz": ["AKDENIZ", "DAMEN ANTALYA", "ARES"],
+};
+const regions = new Map<string, string>();
+const facilities = new Map<string, string>();
+const compact = (text:string) => text.replace(/[^A-Z0-9]/g, "");
+for (const [region, ports] of Object.entries(coastalPorts)) {
+  for (const port of ports) {
+    regions.set(port, region);
+    if (!holidayPorts.has(port)) facilities.set(compact(port), port);
+  }
+}
+const uniqueYards = new Set(["TERSAN", "SEFINE", "GEMAK", "GEMAK ALTINOVA", "GEMAK TGE", "GISAN ALTINOVA", "DEARSAN", "KUZEY STAR", "MED YILMAZ", "UZMAR", "HATSAN", "OZATA"]);
+for (const [region, names] of Object.entries(yards)) {
+  for (const name of names) {
+    const label = name + " SHIPYARD";
+    regions.set(label, region);
+    for (const suffix of ["SHIPYARD", "SHIPYARDS", "TERSANE", "TERSANESI", "SY", "DRYDOCK"]) {
+      facilities.set(compact(name)+suffix, label);
+    }
+    if (uniqueYards.has(name)) facilities.set(compact(name), label);
+  }
+}
+export function portRegion(port: string) {
+  return regions.get(port) ?? "Diğer";
+}
+
+const facilityAliases: Record<string,string[]> = {
+  EREGLI: ["KDZ EREGLI", "K EREGLI", "KARADENIZ EREGLI"],
+  "MARMARA EREGLISI": ["M EREGLISI", "M EREGLI", "MARMARA EREGLI"],
+  KARASU: ["IC KARASU", "PORT OF KARASU", "TRKSP"],
+  "TOROS SAMSUN": ["TOROSPORT SAMSUN", "SAMSUN TOROS"],
+  "TOROS CEYHAN": ["TOROSPORT CEYHAN", "CEYHAN TOROS"],
+  YESILYURT: ["YESILYURT SAMSUN", "SAMSUN YESILYURT"],
+  HOPA: ["HOPAPORT"], TRABZON: ["TRABZONPORT"], GIRESUN: ["GIRESUNPORT"],
+  "EREN ENERJI": ["EREN PORT", "EREN ENERGY"],
+  "ICDAS JETTY": ["ICDAS", "ICDAS 1", "ICDAS 2"],
+  "BORUSAN PORT": ["BORUSAN GEMLIK", "GEMLIK BORUSAN"],
+  "SOCAR TERMINAL": ["SOCAR ALIAGA", "ALIAGA SOCAR", "SOCAR TERMINAL ALIAGA"],
+  "STAR RAFINERI": ["STAR REFINERY ALIAGA", "ALIAGA STAR"],
+  "IDC LIMANI": ["IDC ALIAGA"], "QTERMINALS ANTALYA": ["PORT AKDENIZ", "QTERMINAL ANTALYA"],
+  "LIMAKPORT": ["LIMAK ISKENDERUN", "LIMAKPORT ISKENDERUN", "ISKENDERUN LIMAKPORT"],
+  "MERSIN": ["MIP MERSIN", "MERSIN MIP"],
+  "CEYPORT TASUCU": ["TASUCU CEYPORT"], "CEYPORT TEKIRDAG": ["TEKIRDAG CEYPORT"],
+  "SEFINE SHIPYARD": ["YALOVA SEFINE"], "TERSAN SHIPYARD": ["YALOVA TERSAN"],
+  "GEMAK SHIPYARD": ["TUZLA GEMAK"], "DAMEN ANTALYA SHIPYARD": ["DAMEN SHIPYARDS ANTALYA"],
+};
+for (const [label, variants] of Object.entries(facilityAliases)) {
+  for (const variant of variants) facilities.set(compact(variant), label);
+}
+
+function facility(text: string) {
+  const key = compact(text);
+  if (!key) return;
+  // Try the full name first: TRABZON itself begins with TR.
+  for (const name of [key, key.replace(/^TR/, "")]) {
+    const base = name.replace(/(ANCHORAGE|ANCH|ROADS|LIMANI|PORT|TERMINAL|PILOT|DRYDOCK|SHIPYARDS?|TERSANE(SI)?|SY)$/, "");
+    const target = facilities.get(name) ?? facilities.get(base) ?? (base !== name ? lookup.get(base) : undefined);
+    if (target) return target;
+  }
+}
+
 // Read the final declared leg. AIS destinations are free text, not verified port calls.
-export function turkishPort(value?: string | null): string | null {
+function finalLeg(value?: string | null) {
   if (!value || typeof value !== "string") return null;
   const text = value.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[@\x00]+$/g, "").trim();
   const route = text.split(/\s+VIA\s+/)[0];
   const legs = route.split(/<-+/)[0].split(/(?:[-=]*>+|→|\bTO\b|\bFOR\b|[;|])/);
   const last = legs[legs.length - 1].trim();
+  return last || null;
+}
+
+export function isYardDestination(value: string, port: string) {
+  return port.endsWith(" SHIPYARD") ||
+    /\b(SHIP[ -]?YARDS?|TERSANE(SI)?|DRY[ -]?DOCK|S\/?Y)$/.test(finalLeg(value)?.replace(/[-/]TR$/, "") ?? "");
+}
+
+export function turkishPort(value?: string | null): string | null {
+  const last = finalLeg(value);
   if (!last) return null;
 
+  const matched = facility(last.replace(/[- /]+(TR|TURKEY|TURKIYE)$/, ""));
+  if (matched) return matched;
   const terminal = last.replace(/[^A-Z0-9]/g, "").replace(/^TR/, "");
   if (/^(EVYAP(PORT)?(KOCAELI)?|DPWEKORFEZ|DPW(ORLD)?EVYAPKORFEZ)$/.test(terminal)) return "EVYAP";
   if (/^(SAFIPORT(DERINCE)?|DERINCESAFIPORT)$/.test(terminal)) return "SAFIPORT";
@@ -221,6 +357,8 @@ export function turkishPort(value?: string | null): string | null {
     parts.pop();
   }
   const finalPart = parts.pop() ?? "";
+  const site = facility(finalPart);
+  if (site) return site;
   if (lookup.has(finalPart)) return lookup.get(finalPart)!;
   const words = finalPart.replace(/[^A-Z0-9]+/g, " ").trim().split(/\s+/);
   while (
@@ -239,11 +377,6 @@ export function isTurkishDestination(value?: string | null) {
   return turkishPort(value) !== null;
 }
 
-const holidayPorts = new Set([
-  "BODRUM", "GOCEK", "DATCA", "FETHIYE", "MARMARIS", "BOZBURUN", "KAS", "KEMER",
-  "ALTINKUM", "AYVALIK", "HISARONU", "CESME", "KUSADASI", "ALANYA",
-]);
-
 export function leisureName(name?: string | null) {
   return /^(?:[MS]\s*\/\s*Y\b)|\b(?:YACHT|GULET|Sailboat)\b/i.test(name?.trim() ?? "");
 }
@@ -260,7 +393,7 @@ export function isTargetVessel(v: {
   const port = turkishPort(v.destination);
   const type = v.ship_type ?? 0;
   if (!port || type === 36 || type === 37 || leisureName(v.name)) return false;
-  const last = v.destination?.toUpperCase().split(/>|→|\bTO\b|\bFOR\b|[;|]/).pop() ?? "";
+  const last = finalLeg(v.destination) ?? "";
   if (/\b(MAR[Iİ]NA|YACHT CLUB|YAT L[Iİ]MAN[Iİ])\b/.test(last)) return false;
   if (type >= 70 && type <= 89) return true;
   if (holidayPorts.has(port)) return false;

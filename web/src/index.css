@@ -288,3 +288,14 @@ body{font-weight:500}
   .schedules li div:last-child{grid-column:2;grid-row:1/3}
   .schedule-info{padding:14px}
 }
+.coast-filter{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 22px 16px}
+.coast-filter button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);color:#c4d6e6;border-radius:8px;padding:8px 11px;font-size:13px;font-weight:600}
+.coast-filter button:last-child{margin-left:auto}
+.coast-filter button:hover{border-color:#52768c}
+.coast-filter span{font-variant-numeric:tabular-nums;opacity:.78}
+.coast-filter button[aria-pressed=true]{background:#113c42;border-color:#29766e;color:var(--mint)}
+@media(max-width:850px){
+  .coast-filter{padding:0 14px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .coast-filter button{justify-content:space-between;padding:9px;font-size:12px}
+  .coast-filter button:last-child{grid-column:1/-1;margin:0;justify-content:center}
+}

@@ -20,7 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { TrackedVessel } from "@/hooks/useVessels";
-import { turkishPort } from "@/lib/turkishPorts";
+import { coastalPorts, holidayPorts, isYardDestination, portRegion, turkishPort } from "@/lib/turkishPorts";
 
 interface VesselTableProps {
   vessels: TrackedVessel[];
@@ -46,6 +46,8 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("lastUpdate");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [region, setRegion] = useState("");
+  const [yardsOnly, setYardsOnly] = useState(false);
   const [port, setPort] = useState("");
   const [activeTypes, setActiveTypes] = useState<Set<string>>(
     new Set(TYPE_FILTERS.map(f=>f.id))
@@ -89,19 +91,27 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       : <ArrowDown className="h-3 w-3 ml-1 text-ocean" />;
   };
 
+  const destinations = useMemo(() => vessels.map(vessel => {
+    const target = turkishPort(vessel.destination) ?? "";
+    return { vessel, target, coast: portRegion(target), yard: isYardDestination(vessel.destination, target) };
+  }), [vessels]);
+
+  const regions = useMemo(() => {
+    const counts = new Map(Object.keys(coastalPorts).map(key => [key, 0]));
+    for (const { coast } of destinations) counts.set(coast, (counts.get(coast) ?? 0) + 1);
+    return [...counts];
+  }, [destinations]);
+  const local = useMemo(() => destinations.filter(d => !region || region === d.coast), [destinations, region]);
+  const scoped = useMemo(() => local.filter(d => !yardsOnly || d.yard), [local, yardsOnly]);
   const ports = useMemo(() => {
-    const counts = new Map<string,number>();
-    for (const port of ["EVYAP", "SAFIPORT", "DP WORLD YARIMCA", "YILPORT", "MARPORT", "KUMPORT",
-      "ASYAPORT", "ZEYTINBURNU", "YALOVA", "ALTINOVA", "TUZLA", "DILOVASI", "POLIPORT", "SOLVENTAS"]) {
-      counts.set(port, 0);
-    }
-    for(const vessel of vessels){
-      const target = turkishPort(vessel.destination);
-      if(target) counts.set(target,(counts.get(target)??0)+1);
-    }
-    return [...counts.entries()].sort(([a],[b])=>a.localeCompare(b,"tr"));
-  },[vessels]);
-  const destFiltered = useMemo(() => port ? vessels.filter(v=>turkishPort(v.destination)===port) : vessels,[port,vessels]);
+    const counts = new Map<string, number>();
+    const listed = region ? coastalPorts[region] ?? [] : Object.values(coastalPorts).flat();
+    if (!yardsOnly) for (const name of listed) if (!holidayPorts.has(name)) counts.set(name, 0);
+    for (const { target } of scoped) counts.set(target, (counts.get(target) ?? 0) + 1);
+    return [...counts.entries()].sort(([a, n], [b, m]) => Number(!n) - Number(!m) || a.localeCompare(b, "tr"));
+  }, [scoped, region]);
+  const destFiltered = useMemo(() => scoped.filter(d => !port || d.target === port).map(d => d.vessel), [port, scoped]);
+  const resetPort = () => { setPort(""); setPage(0); };
 
   // Step 3: Apply type filter
   const typeFiltered = useMemo(() => {
@@ -236,6 +246,17 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
         </div>
       </div>
 
+      <div className="coast-filter" role="group" aria-label="Varış bölgesi">
+        {([["", destinations.length], ...regions] as [string, number][]).map(([key, count]) => (
+          <button key={key} aria-pressed={region === key} onClick={() => { setRegion(key); resetPort(); }}>
+            {key || "Tümü"} <span>{count}</span>
+          </button>
+        ))}
+        <button aria-pressed={yardsOnly} title="AIS varışında tersane adı veya tersane ifadesi olanlar"
+          onClick={() => { setYardsOnly(!yardsOnly); resetPort(); }}>
+          <Anchor size={14} /> Yalnız tersaneler <span>{local.filter(d => d.yard).length}</span>
+        </button>
+      </div>
       <div className="mobile-sort">Sırala
         <select aria-label="Sıralama" value={sortKey} onChange={e=>handleSort(e.target.value as SortKey)}>
           {Object.entries({lastUpdate:"Son sinyal",name:"Gemi adı",imo:"IMO",mmsi:"MMSI",shipType:"Tip",destination:"Varış",eta:"ETA"}).map(([k,n])=><option value={k} key={k}>{n}</option>)}
@@ -362,8 +383,8 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                 Aramayı temizle
               </button>
             )}
-            {port && (
-              <button onClick={() => { setPort(""); setPage(0); }} className="text-xs text-ocean hover:underline">
+            {(port || region || yardsOnly) && (
+              <button onClick={() => { setRegion(""); setYardsOnly(false); resetPort(); }} className="text-xs text-ocean hover:underline">
                 Tüm gemileri göster
               </button>
             )}

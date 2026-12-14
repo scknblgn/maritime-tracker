@@ -1,6 +1,14 @@
 import { leisureName } from "../shared/turkishPorts.ts";
 
 const sources = {
+  trabzon: [
+    "Trabzon Limanı",
+    "https://b2b.trabzonport.com.tr/GullsEyeWeb/View/WebPortal/VesselList.aspx",
+  ],
+  mardas: [
+    "Mardaş Ambarlı",
+    "https://online.mardas.com.tr/GullsEyeWeb/View/WebPortal/VesselList.aspx",
+  ],
   evyap: [
     "Evyap Körfez",
     "https://dpwekorfez.dpworld.com.tr/LimanGemiBilgileri",
@@ -100,7 +108,10 @@ export function parseCalls(key: Key, body: string) {
     if (!response.status || !Array.isArray(rows)) throw Error("Missing result");
     for (const r of rows) add(r.GEMI, r.YANASMA, r.TERMINAL, r.IMO);
   } else {
-    const heading = key === "safi"
+    const arrivals = key === "trabzon" || key === "mardas";
+    const heading = arrivals
+      ? "Beklenen Tarih"
+      : key === "safi"
       ? "Estimated Berthing Date"
       : key === "yil"
       ? "ETA ATA"
@@ -131,7 +142,15 @@ export function parseCalls(key: Key, body: string) {
             (m) => clean(m[1]),
           );
           if (c.length < 4) continue;
-          if (key === "safi") add(c[0], c[1], c[3]);
+          if (arrivals) {
+            // Skip service placeholders and recreational craft in the terminal feed.
+            if (
+              c.length !== 8 || /^(\.|KUMPORT$|MARPORT$|DUMMY)/i.test(c[0]) ||
+              /^(yat|yelkenli|gezi|yacht)/i.test(c[1]) ||
+              (Number(c[3]) > 0 && Number(c[3]) < 24)
+            ) continue;
+            add(c[0], c[5] + " " + c[6], c[7]);
+          } else if (key === "safi") add(c[0], c[1], c[3]);
           else if (c.at(-1) === "Inbound") add(c[0], c[4], c[3], c[2]);
         }
       }
@@ -153,7 +172,8 @@ async function read(url: string, body?: URLSearchParams) {
 
 async function readGebze(page: number) {
   const command = new Deno.Command(new URL("./yilport.sh", import.meta.url), {
-    args: [String(page)], clearEnv: true,
+    args: [String(page)],
+    clearEnv: true,
   });
   const result = await command.output();
   if (!result.success) throw Error("Gebze calendar, exit " + result.code);
@@ -202,7 +222,7 @@ export function refreshPrograms() {
       {
         port,
         url,
-        kind: key === "yil" ? "Varış" : "Yanaşma",
+        kind: ["yil", "trabzon", "mardas"].includes(key) ? "Varış" : "Yanaşma",
         updated: 0,
         status: "loading",
         calls: [],

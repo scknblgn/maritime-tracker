@@ -86,9 +86,10 @@ We noticed that ${vessel}${imo ? ` (IMO ${imo})` : ""} is bound for Turkish port
 
 We are SB Marine, based in Tuzla / Istanbul, supporting vessels at all Turkish ports and anchorages 24/7 with:
 
-  • Provisions, bonded stores, deck & engine supplies
-  • Urgent spare parts sourcing & LSA / FFE safety servicing
-  • Riding squads, afloat & anchorage repairs, husbandry / CTM
+  - Technical Ship Supply: IMPA/ISSA deck, engine, electrical, piping, safety & bonded stores, plus urgent spare parts
+  - LSA / FFE & Liferafts: Class-approved inspections, servicing, refilling & SOLAS certification
+  - Gas Calibration, ODME & BWTS: Fixed & portable gas detection servicing/calibration, calibration gases, ODME, BWTS & 15 ppm OWS servicing, crane load testing & foam/water analysis
+  - Repairs & Underwater: Riding squads, afloat/anchorage & dry-dock repairs, engine/turbocharger overhauls, automation & UWILD / hull cleaning
 
 If you have any current or upcoming requirements for ${vessel}, please let me know and we will gladly prepare a competitive offer.
 
@@ -123,11 +124,12 @@ ${unsub}
                 We are <strong>SB Marine</strong>, based in Tuzla / Istanbul, supporting vessels at all Turkish ports and anchorages 24/7 with:
               </p>
 
-              <p style="font-size:13.5px;line-height:1.65;margin:0 0 12px;padding-left:12px;border-left:3px solid #0ea5e9;color:#334155;">
-                • Provisions, bonded stores, deck &amp; engine supplies<br/>
-                • Urgent spare parts sourcing &amp; LSA / FFE safety servicing<br/>
-                • Riding squads, afloat &amp; anchorage repairs, husbandry / CTM
-              </p>
+              <div style="font-size:13.5px;line-height:1.6;margin:0 0 14px;padding-left:12px;border-left:3px solid #0ea5e9;color:#334155;">
+                <div style="margin:0 0 6px;"><strong>Technical Ship Supply:</strong> IMPA/ISSA deck, engine, electrical, piping, safety &amp; bonded stores, plus urgent spare parts</div>
+                <div style="margin:0 0 6px;"><strong>LSA / FFE &amp; Liferafts:</strong> Class-approved inspections, servicing, refilling &amp; SOLAS certification</div>
+                <div style="margin:0 0 6px;"><strong>Gas Calibration, ODME &amp; BWTS:</strong> Fixed &amp; portable gas detection servicing/calibration, calibration gases, ODME, BWTS &amp; 15 ppm OWS servicing, crane load testing &amp; foam/water analysis</div>
+                <div style="margin:0;"><strong>Repairs &amp; Underwater:</strong> Riding squads, afloat/anchorage &amp; dry-dock repairs, engine/turbocharger overhauls, automation &amp; UWILD / hull cleaning</div>
+              </div>
 
               <p style="font-size:13.5px;line-height:1.6;margin:0 0 16px;">
                 If you have any current or upcoming requirements for <strong>${escapeHtml(vessel)}</strong>, please let me know and we will gladly prepare a competitive offer.
@@ -148,16 +150,16 @@ ${unsub}
               <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0;padding-top:12px;">
                 <tr>
                   <td width="33.3%" valign="top" style="padding:12px 4px 0 0;">
-                    <img src="${b.supplyImageUrl}" alt="SB Marine — Ship Supply &amp; Provisions" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
-                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Supply &amp; Provisions</div>
+                    <img src="${b.supplyImageUrl}" alt="SBMarine - Technical Ship Supply" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
+                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Technical Supply</div>
                   </td>
                   <td width="33.3%" valign="top" style="padding:12px 2px 0 2px;">
-                    <img src="${b.safetyImageUrl}" alt="SB Marine — LSA / FFE Safety Servicing" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
-                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">LSA / FFE Safety</div>
+                    <img src="${b.safetyImageUrl}" alt="SBMarine - Safety &amp; Gas Calibration" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
+                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Safety &amp; Calibration</div>
                   </td>
                   <td width="33.3%" valign="top" style="padding:12px 0 0 4px;">
-                    <img src="${b.repairImageUrl}" alt="SB Marine — Spares &amp; Technical Repairs" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
-                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Spares &amp; Repairs</div>
+                    <img src="${b.repairImageUrl}" alt="SBMarine - Repairs &amp; Spare Parts" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
+                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Repairs &amp; Spares</div>
                   </td>
                 </tr>
               </table>

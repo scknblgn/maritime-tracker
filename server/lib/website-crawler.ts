@@ -69,6 +69,15 @@ const BLOCKED_DIRECTORY_HOSTS = new Set([
   "emsa.europa.eu",
   "google.com",
   "bing.com",
+  "duckduckgo.com",
+  "duck.com",
+  "outerknown.com",
+]);
+
+const JUNK_EMAIL_DOMAINS = new Set([
+  "duckduckgo.com",
+  "duck.com",
+  "outerknown.com",
 ]);
 
 const IGNORED_EMAIL_HOSTS = new Set([
@@ -92,7 +101,18 @@ const IGNORED_EMAIL_HOSTS = new Set([
   "squarespace.com",
   "shopify.com",
   "godaddy.com",
+  ...JUNK_EMAIL_DOMAINS,
 ]);
+
+export function isIgnoredEmailDomain(address: string): boolean {
+  const host = extractDomain(address) ?? address.split("@")[1]?.toLowerCase()?.replace(/^www\./, "") ?? "";
+  if (!host) return true;
+  if (JUNK_EMAIL_DOMAINS.has(host)) return true;
+  for (const junk of JUNK_EMAIL_DOMAINS) {
+    if (host.endsWith(`.${junk}`)) return true;
+  }
+  return false;
+}
 
 export function isBlockedDirectoryHost(host: string): boolean {
   const clean = host.toLowerCase().replace(/^www\./, "").trim();

@@ -50,6 +50,9 @@ Deno.test("normalizeWebsiteUrl toplayıcı ve sosyal ağ sitelerini reddeder", (
   if (normalizeWebsiteUrl("https://www.linkedin.com/company/atlas") !== null) {
     throw new Error("linkedin engellenmeli");
   }
+  if (normalizeWebsiteUrl("https://duckduckgo.com") !== null) {
+    throw new Error("duckduckgo engellenmeli");
+  }
   if (!isBlockedDirectoryHost("vesselfinder.com")) {
     throw new Error("vesselfinder bloklu olmalı");
   }
@@ -94,5 +97,19 @@ Deno.test("mergeCompanyVessels bağlı gemileri IMO/MMSI ile tekilleştirir", ()
   );
   if (vessels.length !== 2 || vessels[0].flag !== "KN" || vessels[0].role !== "İşletmeci") {
     throw new Error(`Gemi birleştirme hatalı: ${JSON.stringify(vessels)}`);
+  }
+});
+
+Deno.test("mergeCompanyEmails çöp alan adlarını elerken geçerli mailleri korur", () => {
+  const cleaned = mergeCompanyEmails(
+    "MED CORLU SHIPPING SA",
+    [
+      { value: "greg@duckduckgo.com", type: "Genel iletişim" },
+      { value: "nwens@medlog.com", type: "Operasyon" },
+      { value: "x@outerknown.com", type: "Genel iletişim" },
+    ],
+  );
+  if (cleaned.length !== 1 || cleaned[0].value !== "nwens@medlog.com") {
+    throw new Error(`Çöp temizleme hatalı: ${JSON.stringify(cleaned)}`);
   }
 });

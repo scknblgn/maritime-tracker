@@ -5,6 +5,7 @@ import {
   extractEmailsFromHtml,
   hasValidMx,
   isAcceptableCompanyWebmail,
+  isIgnoredEmailDomain,
   isLikelySharedMailbox,
   isPublicHostname,
 } from "./website-crawler.ts";
@@ -162,5 +163,14 @@ Deno.test("isAcceptableCompanyWebmail kurumsal webmail'i kabul eder, kişisel/il
   }
   if (isAcceptableCompanyWebmail("info@atlasmarine.com", "Atlas Marine")) {
     throw new Error("Kurumsal domain webmail sayılmamalı");
+  }
+});
+
+Deno.test("isIgnoredEmailDomain çöp ve arama motoru alan adlarını yakalar", () => {
+  for (const junk of ["drew@duckduckgo.com", "anon@duck.com", "help@outerknown.com"]) {
+    if (!isIgnoredEmailDomain(junk)) throw new Error(`${junk} engellenmeliydi`);
+  }
+  if (isIgnoredEmailDomain("nwens@medlog.com")) {
+    throw new Error("Geçerli şirket domaini engellenmemeli");
   }
 });

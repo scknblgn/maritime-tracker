@@ -12,7 +12,7 @@ import { aisStats, startAisCollector } from "./lib/ais-collector.ts";
 import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
 import { ensureSchema } from "./lib/schema-migrate.ts";
-import { backfillCompaniesFromDb } from "./lib/company-store.ts";
+import { backfillCompaniesFromDb, cleanupJunkEmailsFromDb } from "./lib/company-store.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
 for (const [k, v] of Object.entries(Deno.env.toObject())) {
@@ -136,6 +136,13 @@ async function startBackground() {
     }
   }
   logSetupCodeIfNeeded();
+
+  try {
+    await runJob("cleanup_junk_emails", () => cleanupJunkEmailsFromDb(db));
+    console.log("[cleanup]", jobState.cleanup_junk_emails?.lastResult);
+  } catch (e) {
+    console.warn("[cleanup] çöp e-posta temizliği atlandı:", e);
+  }
 
   try {
     await runJob("companies_backfill", () => backfillCompaniesFromDb(db));

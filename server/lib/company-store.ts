@@ -10,6 +10,7 @@ import {
   extractDomain,
   FREE_WEBMAIL_DOMAINS,
   isBlockedDirectoryHost,
+  isIgnoredEmailDomain,
   isRelevantMailbox,
   type MailboxType,
   normalizeWebsiteUrl,
@@ -188,7 +189,7 @@ export function mergeCompanyEmails(
     for (const item of list) {
       const value = typeof item?.value === "string" ? item.value.trim().toLowerCase() : "";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) continue;
-      if (!isRelevantMailbox(value)) continue;
+      if (!isRelevantMailbox(value) || isIgnoredEmailDomain(value)) continue;
 
       const existing = byEmail.get(value);
       const validOrder: readonly string[] = CONTACT_TYPE_ORDER;
@@ -387,7 +388,7 @@ export async function backfillCompaniesFromDb(
 
     for (const item of rawEmails) {
       const val = typeof item?.value === "string" ? item.value.trim().toLowerCase() : "";
-      if (!val || isSuppressed(val) || !isRelevantMailbox(val)) continue;
+      if (!val || isSuppressed(val) || !isRelevantMailbox(val) || isIgnoredEmailDomain(val)) continue;
       const targetCompany = (typeof item?.company === "string" && item.company.trim().length > 2)
         ? item.company
         : primaryCompany;
@@ -417,7 +418,7 @@ export async function backfillCompaniesFromDb(
   for (const row of logs ?? []) {
     const email = typeof row.recipient_email === "string" ? row.recipient_email.trim().toLowerCase() : "";
     const company = typeof row.recipient_company === "string" ? row.recipient_company.trim() : "";
-    if (!email || !company || isSuppressed(email) || !isRelevantMailbox(email)) continue;
+    if (!email || !company || isSuppressed(email) || !isRelevantMailbox(email) || isIgnoredEmailDomain(email)) continue;
     const dom = extractDomain(email);
     if (!dom || FREE_WEBMAIL_DOMAINS.has(dom)) continue;
 
@@ -460,4 +461,80 @@ export async function backfillCompaniesFromDb(
     logsScanned: logs?.length ?? 0,
     companiesSaved: saved,
   };
+}
+
+export async function cleanupJunkEmailsFromDb(
+  db: SupabaseClient,
+): Promise<{ companiesCleaned: number; vesselsCleaned: number; emailsRemoved: number }> {
+  let companiesCleaned = 0;
+  let vesselsCleaned = 0;
+  let emailsRemoved = 0;
+
+  // 1) companies tablosundan çöp e-posta/web sitesi temizliği
+  const { data: companyRows } = await db
+    .from("companies")
+    .select("id, website, domain, emails")
+    .limit(5000);
+
+  for (const row of companyRows ?? []) {
+    const rawEmails = Array.isArray(row.emails) ? row.emails : [];
+    const cleanedEmails = rawEmails.filter((item) => {
+      const val = typeof item?.value === "string" ? item.value.trim().toLowerCase() : "";
+      return val && !isIgnoredEmailDomain(val);
+    });
+    const removedHere = rawEmails.length - cleanedEmails.length;
+    const badWebsite = typeof row.website === "string" && row.website.trim() !== "" &&
+      !normalizeWebsiteUrl(row.website);
+
+    if (removedHere > 0 || badWebsite) {
+      const patch: Record<string, unknown> = {
+        emails: cleanedEmails,
+        updated_at: new Date().toISOString(),
+      };
+      if (badWebsite) {
+        patch.website = null;
+        patch.domain = null;
+      }
+      const { error } = await db.from("companies").update(patch).eq("id", row.id);
+      if (!error) {
+        companiesCleaned++;
+        emailsRemoved += removedHere;
+      }
+    }
+  }
+
+  // 2) vessels tablosundan çöp e-posta/web sitesi temizliği
+  const { data: vesselRows } = await db
+    .from("vessels")
+    .select("mmsi, company_website, emails")
+    .limit(5000);
+
+  for (const row of vesselRows ?? []) {
+    const rawEmails = Array.isArray(row.emails) ? row.emails : [];
+    const cleanedEmails = rawEmails.filter((item) => {
+      const val = typeof item?.value === "string" ? item.value.trim().toLowerCase() : "";
+      return val && !isIgnoredEmailDomain(val);
+    });
+    const removedHere = rawEmails.length - cleanedEmails.length;
+    const badWebsite = typeof row.company_website === "string" &&
+      row.company_website.trim() !== "" &&
+      !normalizeWebsiteUrl(row.company_website);
+
+    if (removedHere > 0 || badWebsite) {
+      const patch: Record<string, unknown> = {};
+      if (removedHere > 0) {
+        patch.emails = cleanedEmails.length > 0 ? cleanedEmails : null;
+      }
+      if (badWebsite) {
+        patch.company_website = null;
+      }
+      const { error } = await db.from("vessels").update(patch).eq("mmsi", row.mmsi);
+      if (!error) {
+        vesselsCleaned++;
+        emailsRemoved += removedHere;
+      }
+    }
+  }
+
+  return { companiesCleaned, vesselsCleaned, emailsRemoved };
 }

@@ -6,6 +6,7 @@ import {
   FREE_WEBMAIL_DOMAINS,
   hasValidMx,
   isAcceptableCompanyWebmail,
+  isIgnoredEmailDomain,
   isRelevantMailbox,
   normalizeWebsiteUrl,
 } from "../../lib/website-crawler.ts";
@@ -145,6 +146,7 @@ export function rankedContacts(
       if (
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ||
         !isRelevantMailbox(address) ||
+        isIgnoredEmailDomain(address) ||
         contacts.has(address)
       ) continue;
       contacts.set(address, { value: address, source, type, company });
@@ -253,6 +255,7 @@ async function filterWithMx(
   const webmails: CompanyEmail[] = [];
 
   for (const c of contacts) {
+    if (isIgnoredEmailDomain(c.value)) continue;
     const domain = extractDomain(c.value);
     if (!domain) continue;
     if (FREE_WEBMAIL_DOMAINS.has(domain)) {
@@ -652,6 +655,7 @@ export default async function handler(req: Request) {
       ...previous.filter((item) =>
         typeof item?.value === "string" &&
         isRelevantMailbox(item.value) &&
+        !isIgnoredEmailDomain(item.value) &&
         !matchedContacts.has(item.value.toLowerCase())
       ),
     ];

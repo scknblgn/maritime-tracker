@@ -220,12 +220,12 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
             </h3>
             {vessel.companyWebsite ? (
               <a
-                href={`https://${vessel.companyWebsite}`}
+                href={/^https?:\/\//i.test(vessel.companyWebsite) ? vessel.companyWebsite : `https://${vessel.companyWebsite}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-sm text-ocean hover:underline"
               >
-                {vessel.companyWebsite} <ExternalLink className="h-3 w-3" />
+                {vessel.companyWebsite.replace(/^https?:\/\//i, "")} <ExternalLink className="h-3 w-3" />
               </a>
             ) : (
               <p className="text-xs text-muted-foreground">—</p>
@@ -263,6 +263,11 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
                           {e.value}
                         </a>
                         {e.type && <Badge variant="outline" className="text-[10px]">{e.type}</Badge>}
+                        {e.verified_mx && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            MX ✓
+                          </Badge>
+                        )}
                         {typeof e.confidence === "number" && (
                           <Badge variant={e.confidence >= 80 ? "default" : "secondary"} className="text-[10px]">
                             %{e.confidence}

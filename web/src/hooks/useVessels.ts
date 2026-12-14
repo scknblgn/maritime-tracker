@@ -12,6 +12,7 @@ export interface VesselEmail {
   value: string;
   type?: string;
   confidence?: number;
+  verified_mx?: boolean;
   first_name?: string;
   last_name?: string;
   position?: string;

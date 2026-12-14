@@ -218,7 +218,7 @@ export function startAisCollector(supabase: SupabaseClient, apiKey: string) {
     };
   };
 
-  let reconnectTimer: number | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   const scheduleReconnect = () => {
     if (reconnectTimer) return;
     aisStats.reconnects++;

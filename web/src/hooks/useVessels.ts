@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { getShipTypeName } from "@/lib/shipTypes";
+import { classifyEta, type EtaCategory } from "@/lib/eta";
 
 type VesselRow = Database["public"]["Tables"]["vessels"]["Row"];
 
@@ -31,6 +32,9 @@ export interface TrackedVessel {
   heading: number;
   destination: string;
   eta: string;
+  etaCategory: EtaCategory;
+  etaTimestamp: number | null;
+  etaDaysDiff: number | null;
   lastUpdate: string;
   shipType: string;
   // Enrichment
@@ -53,23 +57,8 @@ export type ConnectionStatus = "idle" | "collecting" | "done" | "error";
 // ve dakikada bir kendini yeniler.
 const AUTO_REFRESH_MS = 60_000;
 
-function formatEta(eta: string | null): string {
-  if (!eta) return "—";
-  if (!eta.startsWith("{")) return eta;
-  try {
-    const parsed = JSON.parse(eta);
-    if (!parsed.Day) return "—";
-    const m = String(parsed.Month || 0).padStart(2, "0");
-    const d = String(parsed.Day || 0).padStart(2, "0");
-    const h = String(parsed.Hour || 0).padStart(2, "0");
-    const min = String(parsed.Minute || 0).padStart(2, "0");
-    return `${d}/${m} ${h}:${min}`;
-  } catch {
-    return eta;
-  }
-}
-
 function mapVessel(v: VesselRow): TrackedVessel {
+  const etaInfo = classifyEta(v.eta);
   return {
     mmsi: v.mmsi || "",
     name: v.name || "",
@@ -82,7 +71,10 @@ function mapVessel(v: VesselRow): TrackedVessel {
     sog: 0,
     heading: 0,
     destination: v.destination || "",
-    eta: formatEta(v.eta),
+    eta: etaInfo.formatted,
+    etaCategory: etaInfo.category,
+    etaTimestamp: etaInfo.timestamp,
+    etaDaysDiff: etaInfo.daysDiff,
     lastUpdate: v.last_seen_at || "",
     shipType: getShipTypeName(v.ship_type),
     owner: v.owner ?? null,

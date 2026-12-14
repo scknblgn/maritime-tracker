@@ -1,4 +1,5 @@
 import { isTargetVessel } from "../../shared/turkishPorts.ts";
+import { isStaleEta } from "../../shared/eta.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 import { findCachedCompany } from "../../lib/company-store.ts";
 import { lookupMrvVessel, validImo } from "../../lib/mrv-import.ts";
@@ -33,7 +34,7 @@ export default (async (req: Request) => {
   const { data: candidates, error: selErr } = await supabase
     .from("vessels")
     .select(
-      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_address, emails, ship_type, dimension_a, dimension_b, destination, enrichment_status",
+      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_address, emails, ship_type, dimension_a, dimension_b, destination, eta, enrichment_status",
     )
     .or(`enriched_at.is.null,enriched_at.lt.${cutoff}`)
     .or(
@@ -50,9 +51,9 @@ export default (async (req: Request) => {
     });
   }
 
-  const targetCandidates = (candidates || []).filter(
-    (v) => isTargetVessel(v) && /^[1-9]\d{8}$/.test(v.mmsi),
-  );
+  const targetCandidates = (candidates || [])
+    .filter((v) => isTargetVessel(v) && /^[1-9]\d{8}$/.test(v.mmsi))
+    .sort((a, b) => (isStaleEta(a.eta) ? 1 : 0) - (isStaleEta(b.eta) ? 1 : 0));
 
   // 1) Ücretsiz yerel eşleştirme: MRV tablosu + kalıcı companies havuzu (0 API çağrısı)
   let localMatched = 0;

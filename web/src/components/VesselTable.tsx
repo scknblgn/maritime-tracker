@@ -1,5 +1,6 @@
-import { Ship, Search, X, ArrowUpDown, ArrowUp, ArrowDown, Filter, Anchor, ExternalLink, Building2 } from "lucide-react";
+import { Ship, Search, X, ArrowUpDown, ArrowUp, ArrowDown, Filter, Anchor, ExternalLink, Building2, CalendarClock } from "lucide-react";
 import { getFlagFromMMSI } from "@/lib/midFlags";
+import type { EtaCategory } from "@/lib/eta";
 import CompanyEnrichmentDialog from "@/components/CompanyEnrichmentDialog";
 import {
   Table,
@@ -29,6 +30,13 @@ interface VesselTableProps {
 
 type SortKey = "name" | "imo" | "mmsi" | "shipType" | "destination" | "eta" | "lastUpdate";
 type SortDir = "asc" | "desc";
+type EtaFilter = "all" | EtaCategory;
+
+const ETA_RANK: Record<EtaCategory, number> = {
+  current: 0,
+  missing: 1,
+  stale: 2,
+};
 
 const PAGE_SIZE = 50;
 
@@ -49,6 +57,7 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
   const [region, setRegion] = useState("");
   const [yardsOnly, setYardsOnly] = useState(false);
   const [port, setPort] = useState("");
+  const [etaFilter, setEtaFilter] = useState<EtaFilter>("all");
   const [activeTypes, setActiveTypes] = useState<Set<string>>(
     new Set(TYPE_FILTERS.map(f=>f.id))
   );
@@ -122,11 +131,24 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
     });
   }, [destFiltered, activeTypes]);
 
+  const etaCounts = useMemo(() => {
+    const counts = { all: typeFiltered.length, current: 0, stale: 0, missing: 0 };
+    for (const v of typeFiltered) {
+      counts[v.etaCategory]++;
+    }
+    return counts;
+  }, [typeFiltered]);
+
+  const etaFiltered = useMemo(() => {
+    if (etaFilter === "all") return typeFiltered;
+    return typeFiltered.filter(v => v.etaCategory === etaFilter);
+  }, [typeFiltered, etaFilter]);
+
   // Step 4: Apply text search
   const filtered = useMemo(() => {
-    if (!search.trim()) return typeFiltered;
+    if (!search.trim()) return etaFiltered;
     const q = search.toLowerCase().trim();
-    return typeFiltered.filter(v =>
+    return etaFiltered.filter(v =>
       v.name?.toLowerCase().includes(q) ||
       v.mmsi?.toLowerCase().includes(q) ||
       v.imo?.toLowerCase().includes(q) ||
@@ -134,16 +156,27 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
       v.destination?.toLowerCase().includes(q) || turkishPort(v.destination)?.toLowerCase().includes(q) ||
       [v.shipType,v.owner,v.manager,v.docCompany].some(value=>value?.toLowerCase().includes(q))
     );
-  }, [typeFiltered, search]);
+  }, [etaFiltered, search]);
 
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
-      const valA = a[sortKey] ?? "";
-      const valB = b[sortKey] ?? "";
       if (sortKey === "lastUpdate") {
-        const diff = new Date(valA).getTime() - new Date(valB).getTime();
+        // Eski ETA'lı (30+ gün) gemileri kapatma, listenin sonuna al
+        const staleCmp = (a.etaCategory === "stale" ? 1 : 0) - (b.etaCategory === "stale" ? 1 : 0);
+        if (staleCmp !== 0) return staleCmp;
+        const diff = new Date(a.lastUpdate ?? "").getTime() - new Date(b.lastUpdate ?? "").getTime();
         return sortDir === "asc" ? diff : -diff;
       }
+      if (sortKey === "eta") {
+        const rankCmp = ETA_RANK[a.etaCategory] - ETA_RANK[b.etaCategory];
+        if (rankCmp !== 0) return rankCmp;
+        const tA = a.etaTimestamp ?? 0;
+        const tB = b.etaTimestamp ?? 0;
+        if (tA !== tB) return sortDir === "asc" ? tA - tB : tB - tA;
+        return new Date(b.lastUpdate ?? "").getTime() - new Date(a.lastUpdate ?? "").getTime();
+      }
+      const valA = a[sortKey] ?? "";
+      const valB = b[sortKey] ?? "";
       const cmp = String(valA).localeCompare(String(valB), "tr", { numeric: true });
       return sortDir === "asc" ? cmp : -cmp;
     });
@@ -203,6 +236,23 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
               <option value="">Tüm limanlar</option>
               {port && !ports.some(([p])=>p===port) && <option value={port}>{port} (0)</option>}
               {ports.map(([p,n])=><option value={p} key={p}>{p} ({n})</option>)}
+            </select>
+          </label>
+
+          <label className="port-filter">
+            <CalendarClock size={15}/>
+            <select
+              aria-label="ETA durumu"
+              value={etaFilter}
+              onChange={(event) => {
+                setEtaFilter(event.target.value as EtaFilter);
+                setPage(0);
+              }}
+            >
+              <option value="all">Tüm ETA&apos;lar ({etaCounts.all})</option>
+              <option value="current">Güncel ETA ({etaCounts.current})</option>
+              <option value="stale">Eski ETA 30+ gün ({etaCounts.stale})</option>
+              <option value="missing">ETA yok ({etaCounts.missing})</option>
             </select>
           </label>
 
@@ -290,7 +340,11 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                 ? `https://www.equasis.org/EquasisWeb/restricted/ShipInfo?fs=Search&P_IMO=${vessel.imo}`
                 : null;
               return (
-                <TableRow key={vessel.mmsi} onClick={()=>setEnrichVessel(vessel)} className="group cursor-pointer hover:bg-ocean-light/30 transition-colors">
+                <TableRow
+                  key={vessel.mmsi}
+                  onClick={()=>setEnrichVessel(vessel)}
+                  className={`group cursor-pointer hover:bg-ocean-light/30 transition-colors ${vessel.etaCategory === "stale" ? "opacity-80" : ""}`}
+                >
                   <TableCell className="text-lg leading-none px-2" title={flag?.name || "Bilinmiyor"}>
                     {flag?.emoji || "🏳️"}
                   </TableCell>
@@ -312,7 +366,28 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                       <span className="truncate">{target || vessel.destination || "—"}</span>
                     </span>
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground truncate">{vessel.eta || "—"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="truncate">{vessel.eta || "—"}</span>
+                      {vessel.etaCategory === "stale" && (
+                        <Badge
+                          variant="outline"
+                          title="ETA tarihi 30+ gün öncesine ait (tersanede bekleyen gemi olabilir veya AIS ETA güncellenmemiş)"
+                          className="w-fit text-[9px] px-1.5 py-0 h-4 bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-400"
+                        >
+                          Eski ETA
+                        </Badge>
+                      )}
+                      {vessel.etaCategory === "current" && (
+                        <Badge
+                          variant="outline"
+                          className="w-fit text-[9px] px-1.5 py-0 h-4 bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400"
+                        >
+                          Güncel
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-xs text-muted-foreground truncate">
                     {vessel.lastUpdate ? new Date(vessel.lastUpdate).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—"}
                   </TableCell>
@@ -383,8 +458,8 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
                 Aramayı temizle
               </button>
             )}
-            {(port || region || yardsOnly) && (
-              <button onClick={() => { setRegion(""); setYardsOnly(false); resetPort(); }} className="text-xs text-ocean hover:underline">
+            {(port || region || yardsOnly || etaFilter !== "all") && (
+              <button onClick={() => { setRegion(""); setYardsOnly(false); setEtaFilter("all"); resetPort(); }} className="text-xs text-ocean hover:underline">
                 Tüm gemileri göster
               </button>
             )}

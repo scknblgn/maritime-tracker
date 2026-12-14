@@ -13,6 +13,7 @@ import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
 import { ensureSchema } from "./lib/schema-migrate.ts";
 import { backfillCompaniesFromDb, cleanupJunkEmailsFromDb } from "./lib/company-store.ts";
+import { syncMrvFromEmsa } from "./lib/mrv-import.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
 for (const [k, v] of Object.entries(Deno.env.toObject())) {
@@ -170,6 +171,8 @@ async function startBackground() {
   every(30 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
   every(10 * 60_000, "auto-send-outreach", () => callFunction("auto-send-outreach"), "AUTO_SEND_ENABLED");
   every(60 * 60_000, "cleanup-old-vessels", cleanupOldVessels);
+  every(24 * 60 * 60_000, "mrv-auto-sync", () => syncMrvFromEmsa(db));
+  void runJob("mrv-auto-sync", () => syncMrvFromEmsa(db));
 }
 
 function statusInfo() {

@@ -88,7 +88,8 @@ We are SB Marine, based in Tuzla / Istanbul, supporting vessels at all Turkish p
 
   - Technical Ship Supply: IMPA/ISSA deck, engine, electrical, piping, safety & bonded stores, plus urgent spare parts
   - LSA / FFE & Liferafts: Class-approved inspections, servicing, refilling & SOLAS certification
-  - Gas Calibration, ODME & BWTS: Fixed & portable gas detection servicing/calibration, calibration gases, ODME, BWTS & 15 ppm OWS servicing, crane load testing & foam/water analysis
+  - Navigation & Marine Electronics: Gyro compass overhaul/service, GMDSS radio surveys, VDR / S-VDR APT, Radar, ECDIS, Autopilot, AIS & magnetic compass adjustment
+  - Gas Calibration, ODME & BWTS: Fixed/portable gas detectors, UTI & pressure/temp gauge calibration, calibration/span gases, ODME, BWTS & 15 ppm OWS calibration, crane load testing & foam/water analysis
   - Repairs & Underwater: Riding squads, afloat/anchorage & dry-dock repairs, engine/turbocharger overhauls, automation & UWILD / hull cleaning
 
 If you have any current or upcoming requirements for ${vessel}, please let me know and we will gladly prepare a competitive offer.
@@ -125,10 +126,11 @@ ${unsub}
               </p>
 
               <div style="font-size:13.5px;line-height:1.6;margin:0 0 14px;padding-left:12px;border-left:3px solid #0ea5e9;color:#334155;">
-                <div style="margin:0 0 6px;"><strong>Technical Ship Supply:</strong> IMPA/ISSA deck, engine, electrical, piping, safety &amp; bonded stores, plus urgent spare parts</div>
-                <div style="margin:0 0 6px;"><strong>LSA / FFE &amp; Liferafts:</strong> Class-approved inspections, servicing, refilling &amp; SOLAS certification</div>
-                <div style="margin:0 0 6px;"><strong>Gas Calibration, ODME &amp; BWTS:</strong> Fixed &amp; portable gas detection servicing/calibration, calibration gases, ODME, BWTS &amp; 15 ppm OWS servicing, crane load testing &amp; foam/water analysis</div>
-                <div style="margin:0;"><strong>Repairs &amp; Underwater:</strong> Riding squads, afloat/anchorage &amp; dry-dock repairs, engine/turbocharger overhauls, automation &amp; UWILD / hull cleaning</div>
+                <div style="margin:0 0 6px;"><strong style="color:#b91c1c;">Technical Ship Supply:</strong> IMPA/ISSA deck, engine, electrical, piping, safety &amp; bonded stores, plus urgent spare parts</div>
+                <div style="margin:0 0 6px;"><strong style="color:#b91c1c;">LSA / FFE &amp; Liferafts:</strong> Class-approved inspections, servicing, refilling &amp; SOLAS certification</div>
+                <div style="margin:0 0 6px;"><strong style="color:#b91c1c;">Navigation &amp; Marine Electronics:</strong> Gyro compass overhaul/service, GMDSS radio surveys, VDR / S-VDR APT, Radar, ECDIS, Autopilot, AIS &amp; magnetic compass adjustment</div>
+                <div style="margin:0 0 6px;"><strong style="color:#b91c1c;">Gas Calibration, ODME &amp; BWTS:</strong> Fixed/portable gas detectors, UTI &amp; pressure/temp gauge calibration, calibration/span gases, ODME, BWTS &amp; 15 ppm OWS calibration, crane load testing &amp; foam/water analysis</div>
+                <div style="margin:0;"><strong style="color:#b91c1c;">Repairs &amp; Underwater:</strong> Riding squads, afloat/anchorage &amp; dry-dock repairs, engine/turbocharger overhauls, automation &amp; UWILD / hull cleaning</div>
               </div>
 
               <p style="font-size:13.5px;line-height:1.6;margin:0 0 16px;">

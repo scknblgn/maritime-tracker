@@ -36,13 +36,28 @@ Deno.test("buildOutreachEmail yeni şablonu üretir ve HTML kaçışı yapar", (
   if (!built.html.includes("Dear <strong>Blue Bay &amp; Co</strong> Team,")) {
     throw new Error("Dear selamlamasında firma adı kalın değil");
   }
-  for (const needle of ["supply.jpg", "safety.jpg", "repair.jpg", "https://wa.me/905325430475", "wa.me/905325430475", "unsubscribe?e=a&amp;t=b", "Gas Calibration, ODME &amp; BWTS", "Technical Supply", "Safety &amp; Calibration", "Repairs &amp; Spares"]) {
+  for (const needle of [
+    "supply.jpg",
+    "safety.jpg",
+    "repair.jpg",
+    "https://wa.me/905325430475",
+    "wa.me/905325430475",
+    "unsubscribe?e=a&amp;t=b",
+    '<strong style="color:#b91c1c;">Technical Ship Supply:</strong>',
+    '<strong style="color:#b91c1c;">Navigation &amp; Marine Electronics:</strong>',
+    "Gyro compass overhaul/service",
+    '<strong style="color:#b91c1c;">Gas Calibration, ODME &amp; BWTS:</strong>',
+    "UTI &amp; pressure/temp gauge calibration",
+    "Technical Supply",
+    "Safety &amp; Calibration",
+    "Repairs &amp; Spares",
+  ]) {
     if (!built.html.includes(needle)) {
       throw new Error(`HTML çıktısında eksik: ${needle}`);
     }
   }
-  if (!built.text.includes("Gas Calibration, ODME & BWTS")) {
-    throw new Error("Düz metinde Gas Calibration, ODME & BWTS eksik");
+  if (!built.text.includes("Navigation & Marine Electronics:") || !built.text.includes("Gas Calibration, ODME & BWTS:")) {
+    throw new Error("Düz metinde Navigation & Marine Electronics veya Gas Calibration, ODME & BWTS eksik");
   }
   if (/provisions/i.test(`${built.subject}\n${built.text}\n${built.html}`)) {
     throw new Error("Mail içeriğinde provisions geçmemeli!");

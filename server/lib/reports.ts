@@ -474,14 +474,24 @@ export function buildReportData(input: {
 }
 
 async function fetchAllPages<T>(
-  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  fetchPage: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message?: string; code?: string } | null }>,
   maxPages = 25,
 ): Promise<T[]> {
   const out: T[] = [];
   for (let page = 0; page < maxPages; page++) {
     const from = page * 1000;
     const { data, error } = await fetchPage(from, from + 999);
-    if (error) throw new Error(error.message);
+    if (error) {
+      const msg = error.message || JSON.stringify(error);
+      // Tam 1000'in katı satırlarda sonraki sayfa PostgREST 416 / PGRST103 döner; güvenle bitir
+      if (page > 0 && (!error.message || error.code === "PGRST103" || msg.includes("416"))) {
+        break;
+      }
+      throw new Error(msg);
+    }
     const rows = data ?? [];
     out.push(...rows);
     if (rows.length < 1000) break;

@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.104.0";
 import { isTargetVessel, turkishPort } from "../shared/turkishPorts.ts";
+import { getSetting, saveSetting } from "./settings.ts";
 
 export const VISIT_GAP_MS = 7 * 86_400_000;
 const TOUCH_THROTTLE_MS = 30 * 60_000;
@@ -225,13 +226,9 @@ export async function recordVesselVisits(db: SupabaseClient, rows: VisitInputRow
 export async function backfillVesselVisitsFromDb(
   db: SupabaseClient,
 ): Promise<{ skipped?: boolean; existing?: number; inserted?: number }> {
-  const { count, error: cntErr } = await db
-    .from("vessel_visits")
-    .select("id", { count: "exact", head: true });
-  if (cntErr) throw new Error(`vessel_visits sayılamadı: ${cntErr.message}`);
-  if ((count ?? 0) > 0) {
-    await seedActiveVisitCache(db);
-    return { skipped: true, existing: count ?? 0 };
+  if (getSetting("VESSEL_VISITS_BACKFILLED") === "true") {
+    const cached = await seedActiveVisitCache(db);
+    return { skipped: true, existing: cached };
   }
 
   interface HistEvent {
@@ -248,16 +245,23 @@ export async function backfillVesselVisitsFromDb(
   }
 
   const events: HistEvent[] = [];
+  const fmtErr = (e: { message?: string } | null | undefined) =>
+    e?.message || JSON.stringify(e ?? "bilinmeyen hata");
 
-  // 1) Mevcut vessels tablosundaki Türkiye varışlı aktif gemiler
-  for (let page = 0; page < 20; page++) {
-    const from = page * 1000;
-    const { data, error } = await db
+  // 1) Mevcut vessels tablosundaki Türkiye varışlı aktif gemiler (imleç sayfalama — HTTP 416 üretmez)
+  let vesselCursor = "";
+  for (let page = 0; page < 50; page++) {
+    let query = db
       .from("vessels")
-      .select("mmsi, imo, name, ship_type, flag, destination, first_seen_at, last_seen_at")
-      .range(from, from + 999);
-    if (error) throw new Error(`vessels backfill okunamadı: ${error.message}`);
+      .select("mmsi, imo, name, ship_type, dimension_a, dimension_b, flag, destination, first_seen_at, last_seen_at")
+      .order("mmsi", { ascending: true })
+      .limit(1000);
+    if (vesselCursor) query = query.gt("mmsi", vesselCursor);
+    const { data, error } = await query;
+    if (error) throw new Error(`vessels backfill okunamadı: ${fmtErr(error)}`);
     const rows = data ?? [];
+    if (rows.length === 0) break;
+    vesselCursor = String(rows[rows.length - 1].mmsi ?? "");
     for (const v of rows) {
       if (!isTargetVessel(v) || !/^[1-9]\d{8}$/.test(String(v.mmsi ?? ""))) continue;
       const startMs = Date.parse(v.first_seen_at || v.last_seen_at || "") || Date.now();
@@ -279,14 +283,19 @@ export async function backfillVesselVisitsFromDb(
   }
 
   // 2) Geçmiş mail kayıtlarından (7 günden eski silinmiş gemiler dahil) tarih izi çıkar
-  for (let page = 0; page < 20; page++) {
-    const from = page * 1000;
-    const { data, error } = await db
+  let logCursor = "";
+  for (let page = 0; page < 50; page++) {
+    let query = db
       .from("email_outreach_log")
-      .select("mmsi, imo, vessel_name, sent_at")
-      .range(from, from + 999);
-    if (error) throw new Error(`email_outreach_log backfill okunamadı: ${error.message}`);
+      .select("id, mmsi, imo, vessel_name, sent_at")
+      .order("id", { ascending: true })
+      .limit(1000);
+    if (logCursor) query = query.gt("id", logCursor);
+    const { data, error } = await query;
+    if (error) throw new Error(`email_outreach_log backfill okunamadı: ${fmtErr(error)}`);
     const rows = data ?? [];
+    if (rows.length === 0) break;
+    logCursor = String(rows[rows.length - 1].id ?? "");
     for (const r of rows) {
       const mmsi = String(r.mmsi ?? "").trim();
       if (!/^[1-9]\d{8}$/.test(mmsi)) continue;
@@ -308,35 +317,75 @@ export async function backfillVesselVisitsFromDb(
     if (rows.length < 1000) break;
   }
 
+  // 3) Canlı AIS tarafından zaten açılmış ziyaretlerle çakışmayı önle
+  const existingByMmsi = new Map<string, Array<{ firstMs: number; lastMs: number }>>();
+  let visitCursor = "";
+  for (let page = 0; page < 20; page++) {
+    let query = db
+      .from("vessel_visits")
+      .select("id, mmsi, first_seen_at, last_seen_at")
+      .order("id", { ascending: true })
+      .limit(1000);
+    if (visitCursor) query = query.gt("id", visitCursor);
+    const { data, error } = await query;
+    if (error) break;
+    const rows = data ?? [];
+    if (rows.length === 0) break;
+    visitCursor = String(rows[rows.length - 1].id ?? "");
+    for (const rv of rows) {
+      const firstMs = Date.parse(rv.first_seen_at || "") || 0;
+      const lastMs = Date.parse(rv.last_seen_at || "") || firstMs;
+      let list = existingByMmsi.get(rv.mmsi);
+      if (!list) {
+        list = [];
+        existingByMmsi.set(rv.mmsi, list);
+      }
+      list.push({ firstMs, lastMs });
+    }
+    if (rows.length < 1000) break;
+  }
+
   const groups = groupEventsIntoVisits(events, VISIT_GAP_MS);
-  const toInsert = groups.map((g) => {
-    const vesselEv = g.events.find((e) => e.source === "backfill_vessel");
-    const imo = g.events.find((e) => e.imo)?.imo ?? null;
-    const name = vesselEv?.name || g.events.find((e) => e.name)?.name || null;
-    const firstMs = Math.min(...g.events.map((e) => e.timestampMs));
-    const lastMs = Math.max(...g.events.map((e) => e.endMs ?? e.timestampMs));
-    return {
-      mmsi: g.mmsi,
-      imo,
-      vessel_name: name,
-      ship_type: vesselEv?.shipType ?? null,
-      flag: vesselEv?.flag ?? null,
-      port: vesselEv?.port ?? "Türkiye",
-      raw_destination: vesselEv?.rawDest ?? null,
-      source: vesselEv ? "backfill_vessel" : "backfill_log",
-      first_seen_at: new Date(firstMs).toISOString(),
-      last_seen_at: new Date(lastMs).toISOString(),
-    };
-  });
+  const toInsert = groups
+    .map((g) => {
+      const vesselEv = g.events.find((e) => e.source === "backfill_vessel");
+      const imo = g.events.find((e) => e.imo)?.imo ?? null;
+      const name = vesselEv?.name || g.events.find((e) => e.name)?.name || null;
+      const firstMs = Math.min(...g.events.map((e) => e.timestampMs));
+      const lastMs = Math.max(...g.events.map((e) => e.endMs ?? e.timestampMs));
+      return {
+        firstMs,
+        lastMs,
+        row: {
+          mmsi: g.mmsi,
+          imo,
+          vessel_name: name,
+          ship_type: vesselEv?.shipType ?? null,
+          flag: vesselEv?.flag ?? null,
+          port: vesselEv?.port ?? "Türkiye",
+          raw_destination: vesselEv?.rawDest ?? null,
+          source: vesselEv ? "backfill_vessel" : "backfill_log",
+          first_seen_at: new Date(firstMs).toISOString(),
+          last_seen_at: new Date(lastMs).toISOString(),
+        },
+      };
+    })
+    .filter(({ firstMs, lastMs, row }) => {
+      const existingList = existingByMmsi.get(row.mmsi);
+      if (!existingList) return true;
+      return !existingList.some((ex) => firstMs <= ex.lastMs + VISIT_GAP_MS && lastMs >= ex.firstMs - VISIT_GAP_MS);
+    })
+    .map((x) => x.row);
 
   let inserted = 0;
   for (let i = 0; i < toInsert.length; i += 500) {
     const chunk = toInsert.slice(i, i + 500);
     const { error } = await db.from("vessel_visits").insert(chunk);
-    if (error) throw new Error(`vessel_visits yazılamadı: ${error.message}`);
+    if (error) throw new Error(`vessel_visits yazılamadı: ${fmtErr(error)}`);
     inserted += chunk.length;
   }
 
+  await saveSetting(db, "VESSEL_VISITS_BACKFILLED", "true");
   await seedActiveVisitCache(db);
   return { inserted };
 }

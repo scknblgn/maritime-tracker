@@ -36,6 +36,24 @@ const SCHEMA_STATEMENTS = [
   `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS vessels jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_phone text`,
   `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_address text`,
+  `CREATE TABLE IF NOT EXISTS public.vessel_visits (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    mmsi text NOT NULL,
+    imo text,
+    vessel_name text,
+    ship_type integer,
+    flag text,
+    port text NOT NULL,
+    raw_destination text,
+    source text NOT NULL DEFAULT 'ais',
+    first_seen_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS vessel_visits_mmsi_last_idx ON public.vessel_visits (mmsi, last_seen_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS vessel_visits_imo_first_idx ON public.vessel_visits (imo, first_seen_at DESC) WHERE imo IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS vessel_visits_first_seen_idx ON public.vessel_visits (first_seen_at DESC)`,
+  `GRANT SELECT ON public.vessel_visits TO web_anon`,
+  `GRANT ALL ON public.vessel_visits TO service_role`,
   `NOTIFY pgrst, 'reload schema'`,
 ];
 

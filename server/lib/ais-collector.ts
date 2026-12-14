@@ -1,5 +1,6 @@
 // Dünya genelindeki sefer bildirimlerinden Türkiye varışlı kayıtları seç.
 import { isTargetVessel, isTurkishDestination } from "../shared/turkishPorts.ts";
+import { recordVesselVisits } from "./vessel-visits.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.104.0";
 
 const FLUSH_INTERVAL_MS = 10_000;
@@ -101,7 +102,7 @@ export class VoyageQueue {
     if (region === "unknown") aisStats.turkeyReportsMissingPosition++;
   }
 
-  async flush(db: SupabaseClient) {
+  async flush(db: SupabaseClient, onSaved?: (rows: PendingVessel[]) => Promise<void>) {
     if (this.busy) return;
     this.busy = true;
     try {
@@ -118,12 +119,17 @@ export class VoyageQueue {
         for (let i = 0; i < ids.length; i += 100) {
           const chunk = ids.slice(i, i + 100);
           try {
+            const chunkRows = key ? chunk.map((id) => batch.get(id)!) : [];
             const { error } = key
-              ? await db.from("vessels").upsert(chunk.map((id) => batch.get(id)!), { onConflict: "mmsi" })
+              ? await db.from("vessels").upsert(chunkRows, { onConflict: "mmsi" })
               : await db.from("vessels").update({ destination: null, eta: null }).in("mmsi", chunk);
             if (error) throw new Error(error.message);
-            if (key) aisStats.savedSinceStart += chunk.length;
-            else aisStats.removedFromView += chunk.length;
+            if (key) {
+              aisStats.savedSinceStart += chunk.length;
+              if (onSaved) await onSaved(chunkRows).catch((e) => console.warn("[visits]", e));
+            } else {
+              aisStats.removedFromView += chunk.length;
+            }
           } catch (e) {
             aisStats.lastError = "DB: " + String(e);
             console.error("[ais]", aisStats.lastError);
@@ -231,7 +237,9 @@ export function startAisCollector(supabase: SupabaseClient, apiKey: string) {
   };
 
   setInterval(() => {
-    queue.flush(supabase).catch((e) => console.error("[ais] flush:", e));
+    queue.flush(supabase, (rows) => recordVesselVisits(supabase, rows)).catch((e) =>
+      console.error("[ais] flush:", e)
+    );
     if (aisStats.connected && Date.now() - lastMessage > STALE_MS) {
       console.warn("[ais] uzun süredir mesaj yok, bağlantı yenileniyor");
       try {

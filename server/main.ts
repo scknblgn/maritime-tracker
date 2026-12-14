@@ -7,13 +7,15 @@ import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 import { signJwt } from "./lib/jwt.ts";
 import { handleAuth, logSetupCodeIfNeeded } from "./lib/auth.ts";
 import { handleAdmin } from "./lib/admin.ts";
-import { getSetting, loadSettings } from "./lib/settings.ts";
+import { getSetting, loadSettings, saveSetting } from "./lib/settings.ts";
 import { aisStats, startAisCollector } from "./lib/ais-collector.ts";
 import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
 import { ensureSchema } from "./lib/schema-migrate.ts";
 import { backfillCompaniesFromDb, cleanupJunkEmailsFromDb } from "./lib/company-store.ts";
 import { syncMrvFromEmsa } from "./lib/mrv-import.ts";
+import { backfillVesselVisitsFromDb } from "./lib/vessel-visits.ts";
+import { maybeSendDailyReport } from "./lib/daily-report-email.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
 for (const [k, v] of Object.entries(Deno.env.toObject())) {
@@ -46,6 +48,7 @@ const FUNCTION_NAMES = [
   "send-outreach-email",
   "auto-send-outreach",
   "export-companies-csv",
+  "reports",
   "resend-webhook",
   "unsubscribe",
 ] as const;
@@ -138,6 +141,12 @@ async function startBackground() {
   }
   logSetupCodeIfNeeded();
 
+  if (getSetting("DAILY_REPORT_ENABLED") === undefined) {
+    await saveSetting(db, "DAILY_REPORT_ENABLED", "true").catch((e) =>
+      console.warn("[daily-report] varsayılan ayar yazılamadı:", e)
+    );
+  }
+
   try {
     await runJob("cleanup_junk_emails", () => cleanupJunkEmailsFromDb(db));
     console.log("[cleanup]", jobState.cleanup_junk_emails?.lastResult);
@@ -150,6 +159,13 @@ async function startBackground() {
     console.log("[companies]", jobState.companies_backfill?.lastResult);
   } catch (e) {
     console.warn("[companies] ilk doldurma atlandı:", e);
+  }
+
+  try {
+    await runJob("vessel_visits_backfill", () => backfillVesselVisitsFromDb(db));
+    console.log("[visits]", jobState.vessel_visits_backfill?.lastResult);
+  } catch (e) {
+    console.warn("[visits] ilk ziyaret doldurma atlandı:", e);
   }
 
   if (flag("MIGRATE_FROM_LEGACY")) {
@@ -172,6 +188,7 @@ async function startBackground() {
   every(10 * 60_000, "auto-send-outreach", () => callFunction("auto-send-outreach"), "AUTO_SEND_ENABLED");
   every(60 * 60_000, "cleanup-old-vessels", cleanupOldVessels);
   every(24 * 60 * 60_000, "mrv-auto-sync", () => syncMrvFromEmsa(db));
+  every(15 * 60_000, "daily-summary-email", () => maybeSendDailyReport(db), "DAILY_REPORT_ENABLED");
   void runJob("mrv-auto-sync", () => syncMrvFromEmsa(db));
 }
 

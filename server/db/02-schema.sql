@@ -113,3 +113,23 @@ CREATE INDEX IF NOT EXISTS mrv_vessels_doc_company_idx ON public.mrv_vessels (do
 
 GRANT SELECT ON public.companies, public.mrv_vessels TO web_anon;
 GRANT ALL ON public.companies, public.mrv_vessels TO service_role;
+
+-- Kalıcı Türkiye sefer geçmişi (gemiler 7 gün sonra vessels tablosundan silinse bile korunur)
+CREATE TABLE IF NOT EXISTS public.vessel_visits (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  mmsi text NOT NULL,
+  imo text,
+  vessel_name text,
+  ship_type integer,
+  flag text,
+  port text NOT NULL,
+  raw_destination text,
+  source text NOT NULL DEFAULT 'ais',
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS vessel_visits_mmsi_last_idx ON public.vessel_visits (mmsi, last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS vessel_visits_imo_first_idx ON public.vessel_visits (imo, first_seen_at DESC) WHERE imo IS NOT NULL;
+CREATE INDEX IF NOT EXISTS vessel_visits_first_seen_idx ON public.vessel_visits (first_seen_at DESC);
+GRANT SELECT ON public.vessel_visits TO web_anon;
+GRANT ALL ON public.vessel_visits TO service_role;

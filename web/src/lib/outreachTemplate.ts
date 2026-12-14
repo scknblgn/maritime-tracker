@@ -10,11 +10,13 @@ export const OUTREACH_BRAND = {
   companyFull: "SB Marine Gemi Tedarik Ve Dış Tic. San. A.Ş.",
   contactName: "Seçkin BİLGİN",
   phone: "+90 532 543 04 75",
-  whatsappUrl: "https://wa.me/00905325430475",
+  whatsappUrl: "https://wa.me/905325430475",
   website: "www.sbmarine.tr",
-  address: "Tuzla — Istanbul / TÜRKİYE",
-  catalogImageUrl: `${PUBLIC_BASE_URL}/email-assets/sbmarine-catalog.png`,
-  catalogLinkUrl: "https://www.sbmarine.tr",
+  websiteUrl: "https://www.sbmarine.tr",
+  address: "Evliya Çelebi Mah. Genç Osman Cad. No: 45/28, Tuzla — Istanbul / Türkiye",
+  supplyImageUrl: `${PUBLIC_BASE_URL}/email-assets/supply.jpg`,
+  safetyImageUrl: `${PUBLIC_BASE_URL}/email-assets/safety.jpg`,
+  repairImageUrl: `${PUBLIC_BASE_URL}/email-assets/repair.jpg`,
 } as const;
 
 export interface OutreachInput {
@@ -43,11 +45,12 @@ function escapeHtml(s: string): string {
 export function buildOutreachEmail(item: OutreachInput): BuiltEmail {
   const b = OUTREACH_BRAND;
   const vessel = item.vessel_name?.trim() || "your vessel";
+  const imo = item.imo?.trim();
   const company = item.recipient_company?.trim();
   const firstName = item.recipient_first_name?.trim();
   const unsub = item.unsubscribe_url?.trim() || `${PUBLIC_BASE_URL}/unsubscribe`;
 
-  const subject = `${vessel} — Supply, Spare Parts & Technical Support in Turkish Waters`;
+  const subject = `${vessel}${imo ? ` (IMO ${imo})` : ""} — Turkish port call / support`;
 
   const greeting = firstName
     ? `Dear ${firstName},`
@@ -57,84 +60,94 @@ export function buildOutreachEmail(item: OutreachInput): BuiltEmail {
 
   const text = `${greeting}
 
-We noticed that ${vessel}${item.imo ? ` (IMO ${item.imo})` : ""} is currently sailing in Turkish waters.
+We noticed that ${vessel}${imo ? ` (IMO ${imo})` : ""} is bound for Turkish ports.
 
-SB Marine is based in Tuzla / Istanbul and provides 24/7 support to vessels calling at any Turkish port for:
+We are SB Marine, based in Tuzla / Istanbul, supporting vessels at all Turkish ports and anchorages 24/7 with:
 
   • Provisions, bonded stores, deck & engine supplies
-  • Spare parts sourcing and urgent delivery
-  • Safety equipment service & supply (LSA / FFA)
-  • Workshop, riding squad and minor repairs
-  • Major repairs (in-port, alongside and afloat)
-  • Repairs at anchorage / outer anchorage
-  • Cash to Master, crew change and husbandry
+  • Urgent spare parts sourcing & LSA / FFE safety servicing
+  • Riding squads, afloat & anchorage repairs, husbandry / CTM
 
-If you have any current or upcoming requirement for ${vessel}, we would be glad to assist with the most competitive offer and on-time delivery.
+If you have any current or upcoming requirements for ${vessel}, please let me know and we will gladly prepare a competitive offer.
 
 Best regards,
 ${b.contactName}
 ${b.companyFull}
-Phone / WhatsApp: ${b.phone}
-WhatsApp: ${b.whatsappUrl}
-Web: ${b.website}
+Tel / WhatsApp: ${b.phone} (${b.whatsappUrl})
+Web: ${b.websiteUrl}
 Email: ${b.fromEmail}
 ${b.address}
 
-If you do not wish to receive further emails, unsubscribe here:
+If you prefer not to receive port-call updates from us, you may unsubscribe here:
 ${unsub}
 `;
 
   const html = `<!doctype html>
-<html><body style="margin:0;padding:0;background:#f6f7f9;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
-  <div style="max-width:620px;margin:0 auto;padding:24px;background:#ffffff;">
-    <p style="font-size:15px;margin:0 0 16px;">${escapeHtml(greeting)}</p>
+<html><body style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;padding:16px 8px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
+          <tr>
+            <td style="padding:22px 24px;">
+              <p style="font-size:14px;margin:0 0 12px;">${escapeHtml(greeting)}</p>
 
-    <p style="font-size:14px;line-height:1.6;margin:0 0 14px;">
-      We noticed that <strong>${escapeHtml(vessel)}</strong>${item.imo ? ` (IMO ${escapeHtml(item.imo)})` : ""} is currently sailing in <strong>Turkish waters</strong>.
-    </p>
+              <p style="font-size:13.5px;line-height:1.6;margin:0 0 10px;">
+                We noticed that <strong>${escapeHtml(vessel)}</strong>${imo ? ` (IMO ${escapeHtml(imo)})` : ""} is bound for Turkish ports.
+              </p>
 
-    <p style="font-size:14px;line-height:1.6;margin:0 0 10px;">
-      <strong>SB Marine</strong> is based in <em>Tuzla / Istanbul</em> and provides 24/7 support to vessels calling at any Turkish port for:
-    </p>
-    <ul style="font-size:14px;line-height:1.6;margin:0 0 16px;padding-left:20px;color:#374151;">
-      <li>Provisions, bonded stores, deck &amp; engine supplies</li>
-      <li>Spare parts sourcing and urgent delivery</li>
-      <li>Safety equipment service &amp; supply (LSA / FFA)</li>
-      <li>Workshop, riding squad and minor repairs</li>
-      <li>Major repairs (in-port, alongside and afloat)</li>
-      <li>Repairs at anchorage / outer anchorage</li>
-      <li>Cash to Master, crew change and husbandry</li>
-    </ul>
+              <p style="font-size:13.5px;line-height:1.6;margin:0 0 10px;">
+                We are <strong>SB Marine</strong>, based in Tuzla / Istanbul, supporting vessels at all Turkish ports and anchorages 24/7 with:
+              </p>
 
-    <p style="font-size:14px;line-height:1.6;margin:0 0 20px;">
-      If you have any current or upcoming requirement for <strong>${escapeHtml(vessel)}</strong>, we would be glad to assist with the most competitive offer and on-time delivery.
-    </p>
+              <p style="font-size:13.5px;line-height:1.65;margin:0 0 12px;padding-left:12px;border-left:3px solid #0ea5e9;color:#334155;">
+                • Provisions, bonded stores, deck &amp; engine supplies<br/>
+                • Urgent spare parts sourcing &amp; LSA / FFE safety servicing<br/>
+                • Riding squads, afloat &amp; anchorage repairs, husbandry / CTM
+              </p>
 
-    <p style="font-size:14px;margin:0 0 4px;">Best regards,</p>
-    <p style="font-size:14px;font-weight:bold;margin:0;">${escapeHtml(b.contactName)}</p>
-    <p style="font-size:13px;color:#374151;margin:2px 0 12px;">${escapeHtml(b.companyFull)}</p>
+              <p style="font-size:13.5px;line-height:1.6;margin:0 0 16px;">
+                If you have any current or upcoming requirements for <strong>${escapeHtml(vessel)}</strong>, please let me know and we will gladly prepare a competitive offer.
+              </p>
 
-    <table cellpadding="0" cellspacing="0" style="font-size:13px;color:#374151;line-height:1.6;">
-      <tr><td style="padding-right:8px;color:#6b7280;">Phone:</td><td>${escapeHtml(b.phone)}</td></tr>
-      <tr><td style="padding-right:8px;color:#6b7280;">WhatsApp:</td><td><a href="${b.whatsappUrl}" style="color:#0ea5e9;text-decoration:none;">${b.whatsappUrl}</a></td></tr>
-      <tr><td style="padding-right:8px;color:#6b7280;">Web:</td><td><a href="https://${b.website}" style="color:#0ea5e9;text-decoration:none;">${b.website}</a></td></tr>
-      <tr><td style="padding-right:8px;color:#6b7280;">Email:</td><td><a href="mailto:${b.fromEmail}" style="color:#0ea5e9;text-decoration:none;">${b.fromEmail}</a></td></tr>
-      <tr><td style="padding-right:8px;color:#6b7280;">Address:</td><td>${escapeHtml(b.address)}</td></tr>
-    </table>
+              <p style="font-size:13.5px;margin:0 0 6px;">Best regards,</p>
+              <div style="font-size:13px;line-height:1.55;color:#334155;margin-bottom:14px;">
+                <strong style="color:#0f172a;font-size:14px;">${escapeHtml(b.contactName)}</strong><br/>
+                ${escapeHtml(b.companyFull)}<br/>
+                Tel / WhatsApp: <a href="${b.whatsappUrl}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.phone)}</a> ·
+                Web: <a href="${b.websiteUrl}" target="_blank" rel="noopener" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.website)}</a> ·
+                <a href="mailto:${b.fromEmail}" style="color:#0284c7;text-decoration:none;">${escapeHtml(b.fromEmail)}</a><br/>
+                <span style="font-size:11.5px;color:#64748b;">${escapeHtml(b.address)}</span>
+              </div>
 
-    <div style="margin-top:24px;border-top:1px solid #e5e7eb;padding-top:20px;">
-      <a href="${b.catalogLinkUrl}" style="display:block;text-decoration:none;" target="_blank" rel="noopener">
-        <img src="${b.catalogImageUrl}" alt="SB Marine — Safety, Services & Ship Supply Catalog" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;border-radius:6px;" />
-      </a>
-    </div>
+              <!-- İmza Altı Kompakt 3'lü İş Fotoğrafı Şeridi -->
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0;padding-top:12px;">
+                <tr>
+                  <td width="33.3%" valign="top" style="padding:12px 4px 0 0;">
+                    <img src="${b.supplyImageUrl}" alt="SB Marine — Ship Supply &amp; Provisions" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
+                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Supply &amp; Provisions</div>
+                  </td>
+                  <td width="33.3%" valign="top" style="padding:12px 2px 0 2px;">
+                    <img src="${b.safetyImageUrl}" alt="SB Marine — LSA / FFE Safety Servicing" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
+                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">LSA / FFE Safety</div>
+                  </td>
+                  <td width="33.3%" valign="top" style="padding:12px 0 0 4px;">
+                    <img src="${b.repairImageUrl}" alt="SB Marine — Spares &amp; Technical Repairs" width="180" style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;border-radius:5px;" />
+                    <div style="font-size:10.5px;color:#475569;text-align:center;margin-top:4px;">Spares &amp; Repairs</div>
+                  </td>
+                </tr>
+              </table>
 
-    <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e5e7eb;text-align:center;">
-      <p style="font-size:11px;color:#9ca3af;line-height:1.5;margin:0;">
-        You received this email because your company is associated with a vessel currently in Turkish waters.<br/>
-        <a href="${unsub}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a> from future emails.
-      </p>
-    </div>
-  </div>
+              <p style="font-size:11px;color:#94a3b8;margin:14px 0 0;padding-top:10px;border-top:1px solid #f1f5f9;">
+                If you prefer not to receive port-call updates from us, you may
+                <a href="${escapeHtml(unsub)}" style="color:#64748b;text-decoration:underline;">unsubscribe here</a>.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body></html>`;
 
   return { subject, text, html };

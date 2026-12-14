@@ -4,6 +4,13 @@ Deno.test("OUTREACH_BRAND WhatsApp linki ve görsel URL'leri doğru biçimdedir"
   if (OUTREACH_BRAND.fromName !== "SBMarine") {
     throw new Error(`Beklenmeyen fromName: ${OUTREACH_BRAND.fromName}`);
   }
+  if (
+    OUTREACH_BRAND.fromEmail !== "seckin@sbmship.com" ||
+    OUTREACH_BRAND.replyTo !== "seckin@sbmship.com" ||
+    OUTREACH_BRAND.signatureEmail !== "s.bilgin@sbmarine.tr"
+  ) {
+    throw new Error("Gönderici / yanıt / imza e-posta ayarları hatalı");
+  }
   if (OUTREACH_BRAND.whatsappUrl !== "https://wa.me/905325430475") {
     throw new Error(`Beklenmeyen WhatsApp URL: ${OUTREACH_BRAND.whatsappUrl}`);
   }
@@ -51,13 +58,15 @@ Deno.test("buildOutreachEmail yeni şablonu üretir ve HTML kaçışı yapar", (
     "Technical Supply",
     "Safety &amp; Calibration",
     "Repairs &amp; Spares",
+    "mailto:s.bilgin@sbmarine.tr",
+    "s.bilgin@sbmarine.tr",
   ]) {
     if (!built.html.includes(needle)) {
       throw new Error(`HTML çıktısında eksik: ${needle}`);
     }
   }
-  if (!built.text.includes("Navigation & Marine Electronics:") || !built.text.includes("Gas Calibration, ODME & BWTS:")) {
-    throw new Error("Düz metinde Navigation & Marine Electronics veya Gas Calibration, ODME & BWTS eksik");
+  if (!built.text.includes("Navigation & Marine Electronics:") || !built.text.includes("Gas Calibration, ODME & BWTS:") || !built.text.includes("Email: s.bilgin@sbmarine.tr")) {
+    throw new Error("Düz metinde beklenen hizmet veya imza e-postası eksik");
   }
   if (/provisions/i.test(`${built.subject}\n${built.text}\n${built.html}`)) {
     throw new Error("Mail içeriğinde provisions geçmemeli!");

@@ -31,6 +31,10 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS mrv_vessels_doc_company_idx ON public.mrv_vessels (doc_company)`,
   `GRANT SELECT ON public.companies, public.mrv_vessels TO web_anon`,
   `GRANT ALL ON public.companies, public.mrv_vessels TO service_role`,
+  `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS phone text`,
+  `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS address text`,
+  `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_phone text`,
+  `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_address text`,
   `NOTIFY pgrst, 'reload schema'`,
 ];
 

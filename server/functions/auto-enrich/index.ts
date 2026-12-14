@@ -33,7 +33,7 @@ export default (async (req: Request) => {
   const { data: candidates, error: selErr } = await supabase
     .from("vessels")
     .select(
-      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, emails, ship_type, dimension_a, dimension_b, destination, enrichment_status",
+      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_address, emails, ship_type, dimension_a, dimension_b, destination, enrichment_status",
     )
     .or(`enriched_at.is.null,enriched_at.lt.${cutoff}`)
     .or(
@@ -84,6 +84,12 @@ export default (async (req: Request) => {
     if (cachedMatch) {
       if (!v.company_website && cachedMatch.website) {
         patch.company_website = cachedMatch.website;
+      }
+      if (!v.company_phone && cachedMatch.phone) {
+        patch.company_phone = cachedMatch.phone;
+      }
+      if (!v.company_address && cachedMatch.address) {
+        patch.company_address = cachedMatch.address;
       }
       if (!Array.isArray(v.emails) || v.emails.length === 0) {
         patch.emails = cachedMatch.emails;

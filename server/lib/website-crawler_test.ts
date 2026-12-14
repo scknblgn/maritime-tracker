@@ -4,6 +4,7 @@ import {
   decodeCfEmail,
   extractEmailsFromHtml,
   hasValidMx,
+  isAcceptableCompanyWebmail,
   isLikelySharedMailbox,
   isPublicHostname,
 } from "./website-crawler.ts";
@@ -143,5 +144,23 @@ Deno.test("crawlCompanyWebsite yerel sunucudan iletişim sayfasını takip edip 
     }
   } finally {
     await server.shutdown();
+  }
+});
+
+Deno.test("isAcceptableCompanyWebmail kurumsal webmail'i kabul eder, kişisel/ilgisizleri eler", () => {
+  if (!isAcceptableCompanyWebmail("bluebayimanagement@gmail.com", "Blue Bay Investments Ltd")) {
+    throw new Error("bluebayimanagement@gmail.com kabul edilmeliydi");
+  }
+  if (!isAcceptableCompanyWebmail("ops.marmara@gmail.com", "Marmara Denizcilik A.Ş.")) {
+    throw new Error("ops.marmara@gmail.com kabul edilmeliydi");
+  }
+  if (isAcceptableCompanyWebmail("john.doe@gmail.com", "Blue Bay Investments Ltd")) {
+    throw new Error("Kişisel ad.soyad@gmail.com elenmeliydi");
+  }
+  if (isAcceptableCompanyWebmail("crewing.bluebay@gmail.com", "Blue Bay Investments Ltd")) {
+    throw new Error("Crewing adresi elenmeliydi");
+  }
+  if (isAcceptableCompanyWebmail("info@atlasmarine.com", "Atlas Marine")) {
+    throw new Error("Kurumsal domain webmail sayılmamalı");
   }
 });

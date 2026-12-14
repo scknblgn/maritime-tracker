@@ -1,6 +1,6 @@
 import { forwardRef, useState } from "react";
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
-import { Building2, Mail, Globe, Loader2, RefreshCw, AlertCircle, ExternalLink, Copy, Check, Hash } from "lucide-react";
+import { Building2, Mail, Globe, Loader2, RefreshCw, AlertCircle, ExternalLink, Copy, Check, Hash, Phone, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -68,7 +68,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
 
   if (!vessel) return null;
 
-  const hasData = !!(vessel.owner || vessel.manager || vessel.docCompany || vessel.companyWebsite || (vessel.emails?.length ?? 0) > 0);
+  const hasData = !!(vessel.owner || vessel.manager || vessel.docCompany || vessel.companyWebsite || vessel.companyPhone || vessel.companyAddress || (vessel.emails?.length ?? 0) > 0);
   const normalizedImo = String(vessel.imo || "").trim();
   const normalizedMmsi = String(vessel.mmsi || "").trim();
   const hasValidImo = /^\d{6,8}$/.test(normalizedImo);
@@ -216,20 +216,39 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
 
           <div>
             <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-              <Globe className="h-4 w-4" /> Web Sitesi
+              <Globe className="h-4 w-4" /> İletişim Bilgileri
             </h3>
-            {vessel.companyWebsite ? (
-              <a
-                href={/^https?:\/\//i.test(vessel.companyWebsite) ? vessel.companyWebsite : `https://${vessel.companyWebsite}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-ocean hover:underline"
-              >
-                {vessel.companyWebsite.replace(/^https?:\/\//i, "")} <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : (
-              <p className="text-xs text-muted-foreground">—</p>
-            )}
+            <div className="space-y-1.5 text-sm">
+              <div className="flex items-center gap-2">
+                <Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                {vessel.companyWebsite ? (
+                  <a
+                    href={/^https?:\/\//i.test(vessel.companyWebsite) ? vessel.companyWebsite : `https://${vessel.companyWebsite}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-ocean hover:underline"
+                  >
+                    {vessel.companyWebsite.replace(/^https?:\/\//i, "")} <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Web sitesi —</span>
+                )}
+              </div>
+              {vessel.companyPhone && (
+                <div className="flex items-center gap-2">
+                  <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <a href={`tel:${vessel.companyPhone.replace(/[^\d+]/g, "")}`} className="font-mono text-ocean hover:underline">
+                    {vessel.companyPhone}
+                  </a>
+                </div>
+              )}
+              {vessel.companyAddress && (
+                <div className="flex items-start gap-2">
+                  <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                  <span className="text-xs text-foreground">{vessel.companyAddress}</span>
+                </div>
+              )}
+            </div>
           </div>
 
           <Separator />

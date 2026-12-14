@@ -64,19 +64,33 @@ Notlar:
 
 ## Yerelde geliştirme
 
+Gerekenler: Git, Node.js 22, Deno 2.1. Repo: `git clone https://github.com/scknblgn/maritime-tracker`.
+
 - Arayüz: `cd web && npm ci && npm run build` (veya `npm run dev`). TypeScript kontrolü: `npx tsc --noEmit`.
 - Sunucu: Deno 2.1 ile `deno check server/main.ts`.
 - Uçtan uca test için yerelde PostgreSQL 16, PostgREST 12 ve Caddy çalıştırılabilir; ortam değişkenleri
   `deploy/docker-compose.yml` içindeki `functions` servisindekilerle aynıdır.
 
-## Mevcut durum (2026-12-13)
+## Mevcut durum (2026-12-14)
 
 - VPS'te tüm servisler çalışıyor, HTTPS aktif, sahip giriş parolasını belirledi.
 - Supabase'den taşınan veri: 403 gemi, 2.491 mail kaydı.
-- Google Drive yedek anahtarı Ayarlar sayfasından girildi; ilk Drive yedeğinin başarılı olduğu henüz doğrulanmadı
-  (`backup` servisinin logu).
+- **Google Drive yedeği henüz çalışmıyor.** Sunucu yedekleri yerelde alınıyor ama `backup` logu
+  "Google Drive ayarlanmamış" diyor. Ayarlar sayfasında iki alan birlikte dolu olmalı:
+  `RCLONE_GDRIVE_TOKEN` (`rclone authorize "drive"` çıktısı, `{"access_token":...}`) ve
+  `BACKUP_ENCRYPTION_PASSWORD`.
+- Otomatik yayın (`HOSTINGER_API_TOKEN` secret'ı) kuruldu ve test edildi: push → derleme → VPS güncellemesi
+  çalışıyor, veriler korunuyor.
 - `AUTO_ENRICH_ENABLED` ve `AUTO_SEND_ENABLED` VPS'te **kapalı**: eski Supabase işleri hâlâ çalışıyor,
   aynı firmaya iki kez mail gitmesin diye.
+
+## Hangi ajan neye erişebilir
+
+Kod tarafını her ajan yapabilir. Şu işler ek erişim ister (Hostinger hesabı, Supabase hesabı veya Resend paneli);
+ajanın bu erişimi yoksa sahibe ne yapması gerektiğini adım adım yaz:
+- VPS servis durumu ve logları (Hostinger paneli → VPS → Docker Manager → `maritime` projesi)
+- Eski Supabase projesindeki işler ve veriler
+- Resend webhook ayarı
 
 ## Açık işler
 

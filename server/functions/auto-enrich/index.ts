@@ -11,7 +11,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const BATCH_SIZE = 1;
+const BATCH_SIZE = 2;
 const LOCAL_MATCH_LIMIT = 20;
 
 export default (async (req: Request) => {
@@ -170,6 +170,9 @@ export default (async (req: Request) => {
         error: msg,
       });
       console.error(`[auto-enrich] ${v.mmsi} exception:`, msg);
+    }
+    if (results.length < valid.length) {
+      await new Promise((r) => setTimeout(r, 1200));
     }
   }
 

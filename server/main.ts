@@ -168,7 +168,7 @@ async function startBackground() {
   setInterval(refreshPrograms, 30 * 60_000);
   if (!aisStarted) console.warn("[ais] AISSTREAM_API_KEY yok, toplayıcı bekliyor");
 
-  every(30 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
+  every(10 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
   every(10 * 60_000, "auto-send-outreach", () => callFunction("auto-send-outreach"), "AUTO_SEND_ENABLED");
   every(60 * 60_000, "cleanup-old-vessels", cleanupOldVessels);
   every(24 * 60 * 60_000, "mrv-auto-sync", () => syncMrvFromEmsa(db));

@@ -28,7 +28,7 @@ export const SETTINGS: SettingSpec[] = [
     help: "Drive'daki yedekler bununla şifrelenir. Kaybederseniz yedekler açılamaz; güvenli bir yere kaydedin.",
     kind: "secret",
   },
-  { key: "AUTO_ENRICH_ENABLED", label: "Otomatik firma bilgisi çekme", help: "Gemini ile 30 dakikada bir, en fazla 1 gemi", kind: "flag" },
+  { key: "AUTO_ENRICH_ENABLED", label: "Otomatik firma bilgisi çekme", help: "Gemini ile 10 dakikada bir, en fazla 2 gemi (+ ücretsiz yerel eşleştirme)", kind: "flag" },
   { key: "AUTO_SEND_ENABLED", label: "Otomatik mail gönderimi", help: "10 dakikada bir 1 mail, 08:00–20:00, günde en fazla 80", kind: "flag" },
 ];
 

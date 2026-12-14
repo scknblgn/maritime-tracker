@@ -129,6 +129,15 @@ export function normalizeCompanyName(raw: string): string {
   return clean;
 }
 
+export interface CompanyVesselRef {
+  mmsi: string;
+  imo?: string | null;
+  name?: string | null;
+  flag?: string | null;
+  role?: string;
+  last_seen_at?: string | null;
+}
+
 export interface CompanyRecord {
   id?: string;
   normalized_name: string;
@@ -139,8 +148,34 @@ export interface CompanyRecord {
   phone?: string | null;
   address?: string | null;
   emails: CompanyEmail[];
+  vessels: CompanyVesselRef[];
   source?: string | null;
   last_crawled_at?: string | null;
+}
+
+export function mergeCompanyVessels(
+  ...lists: Array<Array<Partial<CompanyVesselRef>> | undefined | null>
+): CompanyVesselRef[] {
+  const byKey = new Map<string, CompanyVesselRef>();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const mmsi = typeof item?.mmsi === "string" ? item.mmsi.trim() : "";
+      const imo = typeof item?.imo === "string" ? item.imo.trim() : "";
+      const key = imo || mmsi;
+      if (!key) continue;
+      const existing = byKey.get(key);
+      byKey.set(key, {
+        mmsi: mmsi || existing?.mmsi || "",
+        imo: imo || existing?.imo || null,
+        name: (typeof item?.name === "string" && item.name.trim()) ? item.name.trim() : (existing?.name ?? null),
+        flag: (typeof item?.flag === "string" && item.flag.trim()) ? item.flag.trim() : (existing?.flag ?? null),
+        role: (typeof item?.role === "string" && item.role.trim()) ? item.role.trim() : existing?.role,
+        last_seen_at: item?.last_seen_at || existing?.last_seen_at || null,
+      });
+    }
+  }
+  return [...byKey.values()].slice(0, 50);
 }
 
 export function mergeCompanyEmails(
@@ -190,15 +225,17 @@ export async function findCachedCompany(
   try {
     const { data, error } = await db
       .from("companies")
-      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, source, last_crawled_at")
+      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, vessels, source, last_crawled_at")
       .eq("normalized_name", normalized)
       .maybeSingle();
 
     if (error || !data) return null;
     const emails = mergeCompanyEmails(data.display_name || companyName, data.emails);
+    const vessels = mergeCompanyVessels(data.vessels);
     return {
       ...data,
       emails,
+      vessels,
     };
   } catch {
     return null;
@@ -214,6 +251,8 @@ export async function upsertCompany(
     phone?: string | null;
     address?: string | null;
     emails?: Array<Partial<CompanyEmail>>;
+    vessel?: CompanyVesselRef | null;
+    vessels?: Array<Partial<CompanyVesselRef>>;
     source?: string | null;
     crawled?: boolean;
   },
@@ -228,6 +267,11 @@ export async function upsertCompany(
   const phone = entry.phone?.trim() || existing?.phone || null;
   const address = entry.address?.trim() || existing?.address || null;
   const emails = mergeCompanyEmails(entry.name, entry.emails, existing?.emails);
+  const vessels = mergeCompanyVessels(
+    entry.vessel ? [entry.vessel] : null,
+    entry.vessels,
+    existing?.vessels,
+  );
   const now = new Date().toISOString();
 
   const payload = {
@@ -239,6 +283,7 @@ export async function upsertCompany(
     phone,
     address,
     emails,
+    vessels,
     source: entry.source || existing?.source || null,
     last_crawled_at: entry.crawled ? now : existing?.last_crawled_at || null,
     updated_at: now,
@@ -248,12 +293,13 @@ export async function upsertCompany(
     const { data, error } = await db
       .from("companies")
       .upsert(payload, { onConflict: "normalized_name" })
-      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, source, last_crawled_at")
+      .select("id, normalized_name, display_name, country, website, domain, phone, address, emails, vessels, source, last_crawled_at")
       .maybeSingle();
     if (error || !data) return null;
     return {
       ...data,
       emails: mergeCompanyEmails(data.display_name, data.emails),
+      vessels: mergeCompanyVessels(data.vessels),
     };
   } catch {
     return null;
@@ -281,7 +327,10 @@ export async function backfillCompaniesFromDb(
     displayName: string;
     country?: string | null;
     website?: string | null;
+    phone?: string | null;
+    address?: string | null;
     emails: Partial<CompanyEmail>[];
+    vessels: CompanyVesselRef[];
     sources: Set<string>;
   };
   const buckets = new Map<string, Bucket>();
@@ -291,7 +340,12 @@ export async function backfillCompaniesFromDb(
     if (!norm || /^(UNKNOWN|NONE|N A|BILINMIYOR)$/.test(norm)) return null;
     let bucket = buckets.get(norm);
     if (!bucket) {
-      bucket = { displayName: companyName.trim(), emails: [], sources: new Set() };
+      bucket = {
+        displayName: stripMaritimeCountrySuffix(companyName).cleanName.trim() || companyName.trim(),
+        emails: [],
+        vessels: [],
+        sources: new Set(),
+      };
       buckets.set(norm, bucket);
     }
     return bucket;
@@ -300,7 +354,7 @@ export async function backfillCompaniesFromDb(
   // 1) Mevcut gemi kayıtları
   const { data: vessels } = await db
     .from("vessels")
-    .select("manager, doc_company, owner, owner_country, company_website, emails")
+    .select("mmsi, imo, name, flag, manager, doc_company, owner, owner_country, company_website, company_phone, company_address, emails, last_seen_at")
     .limit(5000);
 
   for (const v of vessels ?? []) {
@@ -308,6 +362,15 @@ export async function backfillCompaniesFromDb(
       (c) => typeof c === "string" && c.trim().length > 2,
     );
     const rawEmails = Array.isArray(v.emails) ? v.emails : [];
+    const vesselRef: CompanyVesselRef | null = v.mmsi
+      ? {
+        mmsi: String(v.mmsi),
+        imo: v.imo ? String(v.imo) : null,
+        name: v.name ? String(v.name) : null,
+        flag: v.flag ? String(v.flag) : null,
+        last_seen_at: v.last_seen_at ? String(v.last_seen_at) : null,
+      }
+      : null;
 
     if (primaryCompany) {
       const b = getBucket(primaryCompany);
@@ -315,6 +378,9 @@ export async function backfillCompaniesFromDb(
         if (v.owner_country && !b.country) b.country = String(v.owner_country);
         const site = typeof v.company_website === "string" ? normalizeWebsiteUrl(v.company_website) : null;
         if (site && !b.website) b.website = site;
+        if (v.company_phone && !b.phone) b.phone = String(v.company_phone);
+        if (v.company_address && !b.address) b.address = String(v.company_address);
+        if (vesselRef) b.vessels.push(vesselRef);
         b.sources.add("vessels");
       }
     }
@@ -328,6 +394,7 @@ export async function backfillCompaniesFromDb(
       if (!targetCompany) continue;
       const b = getBucket(targetCompany);
       if (!b) continue;
+      if (vesselRef) b.vessels.push(vesselRef);
       b.emails.push({
         value: val,
         type: item.type || classifyMailboxType(val),
@@ -342,7 +409,7 @@ export async function backfillCompaniesFromDb(
   // 2) Geçmiş başarılı gönderim kayıtları
   const { data: logs } = await db
     .from("email_outreach_log")
-    .select("recipient_email, recipient_company, status")
+    .select("mmsi, imo, vessel_name, recipient_email, recipient_company, status, sent_at")
     .eq("status", "sent")
     .not("recipient_company", "is", null)
     .limit(10_000);
@@ -356,6 +423,14 @@ export async function backfillCompaniesFromDb(
 
     const b = getBucket(company);
     if (!b) continue;
+    if (row.mmsi) {
+      b.vessels.push({
+        mmsi: String(row.mmsi),
+        imo: row.imo ? String(row.imo) : null,
+        name: row.vessel_name ? String(row.vessel_name) : null,
+        last_seen_at: row.sent_at ? String(row.sent_at) : null,
+      });
+    }
     b.emails.push({
       value: email,
       type: classifyMailboxType(email),
@@ -366,12 +441,15 @@ export async function backfillCompaniesFromDb(
 
   let saved = 0;
   for (const [, bucket] of buckets) {
-    if (!bucket.website && bucket.emails.length === 0) continue;
+    if (!bucket.website && !bucket.phone && !bucket.address && bucket.emails.length === 0) continue;
     const res = await upsertCompany(db, {
       name: bucket.displayName,
       country: bucket.country,
       website: bucket.website,
+      phone: bucket.phone,
+      address: bucket.address,
       emails: bucket.emails,
+      vessels: bucket.vessels,
       source: `backfill:${[...bucket.sources].join("+")}`,
     });
     if (res) saved++;

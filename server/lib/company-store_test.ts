@@ -3,6 +3,7 @@ import {
   isBlockedDirectoryHost,
   isLikelyOffshoreShell,
   mergeCompanyEmails,
+  mergeCompanyVessels,
   normalizeCompanyName,
   normalizeWebsiteUrl,
   stripMaritimeCountrySuffix,
@@ -83,5 +84,15 @@ Deno.test("extractDomain ve mergeCompanyEmails tekilleştirme ve sıralama yapar
     merged[1].source !== "https://atlasship.com/contact"
   ) {
     throw new Error(`Birleştirme/sıralama hatalı: ${JSON.stringify(merged)}`);
+  }
+});
+
+Deno.test("mergeCompanyVessels bağlı gemileri IMO/MMSI ile tekilleştirir", () => {
+  const vessels = mergeCompanyVessels(
+    [{ mmsi: "271000001", imo: "8821814", name: "OCEAN FORCE", role: "İşletmeci" }],
+    [{ mmsi: "271000001", imo: "8821814", flag: "KN" }, { mmsi: "271000002", name: "M/V TEST" }],
+  );
+  if (vessels.length !== 2 || vessels[0].flag !== "KN" || vessels[0].role !== "İşletmeci") {
+    throw new Error(`Gemi birleştirme hatalı: ${JSON.stringify(vessels)}`);
   }
 });

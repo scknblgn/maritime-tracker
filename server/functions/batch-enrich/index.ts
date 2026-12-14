@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.104.0";
 import { isTargetVessel } from "../../shared/turkishPorts.ts";
+import { isStaleEta } from "../../shared/eta.ts";
 import { findCachedCompany, upsertCompany } from "../../lib/company-store.ts";
 import { lookupMrvVessel, validImo } from "../../lib/mrv-import.ts";
 
@@ -72,6 +73,7 @@ interface CandidateVessel {
   dimension_a: number | null;
   dimension_b: number | null;
   destination: string | null;
+  eta: string | null;
   last_seen_at: string | null;
 }
 
@@ -301,7 +303,7 @@ export default async function handler(req: Request) {
   const { data: rows, error } = await db
     .from("vessels")
     .select(
-      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_address, emails, ship_type, dimension_a, dimension_b, destination, last_seen_at",
+      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, company_phone, company_address, emails, ship_type, dimension_a, dimension_b, destination, eta, last_seen_at",
     )
     .order("last_seen_at", { ascending: false })
     .limit(2000);
@@ -317,6 +319,8 @@ export default async function handler(req: Request) {
       (!Array.isArray(v.emails) || v.emails.length === 0)
     )
     .sort((a, b) => {
+      const staleDiff = (isStaleEta(a.eta) ? 1 : 0) - (isStaleEta(b.eta) ? 1 : 0);
+      if (staleDiff !== 0) return staleDiff;
       const aImo = validImo(String(a.imo ?? "")) ? 1 : 0;
       const bImo = validImo(String(b.imo ?? "")) ? 1 : 0;
       if (aImo !== bImo) return bImo - aImo;

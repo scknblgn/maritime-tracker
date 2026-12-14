@@ -68,7 +68,7 @@ export default (async (req: Request) => {
     });
   }
 
-  let body: { sends?: SendItem[] };
+  let body: { sends?: SendItem[]; test_only?: boolean };
   try {
     body = await req.json();
   } catch {
@@ -78,9 +78,16 @@ export default (async (req: Request) => {
     });
   }
 
+  const testOnly = body.test_only === true;
   const sends = Array.isArray(body.sends) ? body.sends : [];
   if (sends.length === 0) {
     return new Response(JSON.stringify({ error: "sends array is empty" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (testOnly && sends.length !== 1) {
+    return new Response(JSON.stringify({ error: "test_only requires exactly 1 item" }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
@@ -109,11 +116,11 @@ export default (async (req: Request) => {
     if (row.domain) blockedDomains.add(String(row.domain).toLowerCase().trim());
   }
 
-  const results: Array<{ mmsi: string; email: string; status: string; error?: string }> = [];
+  const results: Array<{ mmsi: string; email: string; status: string; error?: string; resend_message_id?: string }> = [];
 
   for (const item of sends) {
     const email = String(item.recipient_email || "").trim().toLowerCase();
-    const mmsi = String(item.mmsi || "").trim();
+    const mmsi = String(item.mmsi || "").trim() || (testOnly ? "TEST-PREVIEW" : "");
 
     if (!email || !mmsi || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       results.push({ mmsi, email, status: "skipped", error: "invalid mmsi or email" });
@@ -126,22 +133,24 @@ export default (async (req: Request) => {
     }
 
     const domain = email.split("@")[1]?.toLowerCase() ?? "";
-    if (blockedEmails.has(email) || (domain && blockedDomains.has(domain))) {
+    if (!testOnly && (blockedEmails.has(email) || (domain && blockedDomains.has(domain)))) {
       results.push({ mmsi, email, status: "suppressed", error: "suppression list" });
       continue;
     }
 
-    const { data: existing } = await supabase
-      .from("email_outreach_log")
-      .select("id")
-      .eq("mmsi", mmsi)
-      .ilike("recipient_email", email)
-      .eq("status", "sent")
-      .maybeSingle();
+    if (!testOnly) {
+      const { data: existing } = await supabase
+        .from("email_outreach_log")
+        .select("id")
+        .eq("mmsi", mmsi)
+        .ilike("recipient_email", email)
+        .eq("status", "sent")
+        .maybeSingle();
 
-    if (existing) {
-      results.push({ mmsi, email, status: "duplicate" });
-      continue;
+      if (existing) {
+        results.push({ mmsi, email, status: "duplicate" });
+        continue;
+      }
     }
 
     const unsubSecret = Deno.env.get("UNSUBSCRIBE_SECRET") || Deno.env.get("SUPABASE_JWT_SECRET") || SERVICE_KEY;
@@ -180,15 +189,17 @@ export default (async (req: Request) => {
 
       if (!res.ok) {
         const errMsg = (json?.message || json?.error || `HTTP ${res.status}`) as string;
-        await supabase.from("email_outreach_log").insert({
-          mmsi,
-          imo: item.imo || null,
-          vessel_name: item.vessel_name || null,
-          recipient_email: email,
-          recipient_company: item.recipient_company || null,
-          status: "failed",
-          error_message: errMsg,
-        });
+        if (!testOnly) {
+          await supabase.from("email_outreach_log").insert({
+            mmsi,
+            imo: item.imo || null,
+            vessel_name: item.vessel_name || null,
+            recipient_email: email,
+            recipient_company: item.recipient_company || null,
+            status: "failed",
+            error_message: errMsg,
+          });
+        }
         results.push({ mmsi, email, status: "failed", error: errMsg });
         console.error(`[send-outreach] ${mmsi} ${email} failed:`, errMsg);
         continue;
@@ -196,29 +207,33 @@ export default (async (req: Request) => {
 
       const messageId: string | undefined = json?.id;
 
-      await supabase.from("email_outreach_log").insert({
-        mmsi,
-        imo: item.imo || null,
-        vessel_name: item.vessel_name || null,
-        recipient_email: email,
-        recipient_company: item.recipient_company || null,
-        status: "sent",
-        resend_message_id: messageId || null,
-      });
+      if (!testOnly) {
+        await supabase.from("email_outreach_log").insert({
+          mmsi,
+          imo: item.imo || null,
+          vessel_name: item.vessel_name || null,
+          recipient_email: email,
+          recipient_company: item.recipient_company || null,
+          status: "sent",
+          resend_message_id: messageId || null,
+        });
+      }
 
-      results.push({ mmsi, email, status: "sent" });
-      console.log(`[send-outreach] ${mmsi} ${email} sent (id=${messageId})`);
+      results.push({ mmsi, email, status: "sent", ...(messageId ? { resend_message_id: messageId } : {}) });
+      console.log(`[send-outreach] ${testOnly ? "TEST " : ""}${mmsi} ${email} sent (id=${messageId})`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      await supabase.from("email_outreach_log").insert({
-        mmsi,
-        imo: item.imo || null,
-        vessel_name: item.vessel_name || null,
-        recipient_email: email,
-        recipient_company: item.recipient_company || null,
-        status: "failed",
-        error_message: msg,
-      });
+      if (!testOnly) {
+        await supabase.from("email_outreach_log").insert({
+          mmsi,
+          imo: item.imo || null,
+          vessel_name: item.vessel_name || null,
+          recipient_email: email,
+          recipient_company: item.recipient_company || null,
+          status: "failed",
+          error_message: msg,
+        });
+      }
       results.push({ mmsi, email, status: "failed", error: msg });
       console.error(`[send-outreach] ${mmsi} ${email} exception:`, msg);
     }
@@ -226,7 +241,7 @@ export default (async (req: Request) => {
     await new Promise((r) => setTimeout(r, 150));
   }
 
-  return new Response(JSON.stringify({ processed: results.length, results }), {
+  return new Response(JSON.stringify({ processed: results.length, ...(testOnly ? { test_only: true } : {}), results }), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 });

@@ -301,10 +301,51 @@ const OutreachPage = () => {
 
   // Önizleme modal state
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [testEmail, setTestEmail] = useState("");
+  const [testSending, setTestSending] = useState(false);
   const previewCandidate = useMemo(
     () => candidates.find((c) => c.key === previewKey) || null,
     [candidates, previewKey],
   );
+
+  const handleSendTest = async () => {
+    if (!previewCandidate) return;
+    const addr = testEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
+      toast.error("Geçerli bir test e-posta adresi girin.");
+      return;
+    }
+    setTestSending(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("send-outreach-email", {
+        body: {
+          test_only: true,
+          sends: [
+            {
+              mmsi: previewCandidate.mmsi,
+              imo: previewCandidate.imo || undefined,
+              vessel_name: previewCandidate.vesselName || undefined,
+              recipient_email: addr,
+              recipient_company: previewCandidate.company || undefined,
+              recipient_first_name: previewCandidate.firstName || undefined,
+            },
+          ],
+        },
+      });
+      if (error) {
+        toast.error("Test gönderim hatası: " + error.message);
+        return;
+      }
+      const first = (data as { results?: Array<{ status: string; error?: string }> })?.results?.[0];
+      if (first?.status === "sent") {
+        toast.success(`Test maili gönderildi: ${addr}`);
+      } else {
+        toast.error(`Test maili gönderilemedi: ${first?.error || first?.status || "Bilinmeyen hata"}`);
+      }
+    } finally {
+      setTestSending(false);
+    }
+  };
   const previewEmail = useMemo(() => {
     if (!previewCandidate) return null;
     return buildOutreachEmail({
@@ -493,6 +534,21 @@ const OutreachPage = () => {
                 <div><span className="text-muted-foreground">To:</span> {previewCandidate.email}{previewCandidate.contactName ? ` (${previewCandidate.contactName})` : ""}</div>
                 <div><span className="text-muted-foreground">Reply-To:</span> {OUTREACH_BRAND.replyTo}</div>
                 <div><span className="text-muted-foreground">Subject:</span> <strong>{previewEmail.subject}</strong></div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 p-2.5">
+                <Input
+                  type="email"
+                  aria-label="Test alıcı e-postası"
+                  placeholder="info@sbmarine.tr"
+                  value={testEmail}
+                  onChange={(e) => setTestEmail(e.target.value)}
+                  className="flex-1 min-w-[200px] h-9 text-sm"
+                />
+                <Button size="sm" variant="secondary" onClick={handleSendTest} disabled={testSending || !testEmail.trim()}>
+                  {testSending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Send className="h-3.5 w-3.5 mr-1.5" />}
+                  Test Gönder
+                </Button>
               </div>
 
               <Tabs defaultValue="rendered">

@@ -4,7 +4,7 @@
 export const PUBLIC_BASE_URL = "https://tracker.sbmship.com";
 
 export const OUTREACH_BRAND = {
-  fromName: "SB Marine",
+  fromName: "SBMarine",
   fromEmail: "seckin@sbmship.com",
   replyTo: "seckin@sbmship.com",
   companyFull: "SB Marine Gemi Tedarik Ve Dis Tic. San. A.S.",
@@ -74,6 +74,12 @@ export function buildOutreachEmail(item: OutreachInput): BuiltEmail {
       ? `Dear ${company} Team,`
       : "Dear Sirs,";
 
+  const greetingHtml = firstName
+    ? `Dear ${escapeHtml(firstName)},`
+    : company
+      ? `Dear <strong>${escapeHtml(company)}</strong> Team,`
+      : "Dear Sirs,";
+
   const text = `${greeting}
 
 We noticed that ${vessel}${imo ? ` (IMO ${imo})` : ""} is bound for Turkish ports.
@@ -107,7 +113,7 @@ ${unsub}
         <table width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
           <tr>
             <td style="padding:22px 24px;">
-              <p style="font-size:14px;margin:0 0 12px;">${escapeHtml(greeting)}</p>
+              <p style="font-size:14px;margin:0 0 12px;">${greetingHtml}</p>
 
               <p style="font-size:13.5px;line-height:1.6;margin:0 0 10px;">
                 We noticed that <strong>${escapeHtml(vessel)}</strong>${imo ? ` (IMO ${escapeHtml(imo)})` : ""} is bound for Turkish ports.

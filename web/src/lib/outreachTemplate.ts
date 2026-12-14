@@ -4,7 +4,7 @@
 export const PUBLIC_BASE_URL = "https://tracker.sbmship.com";
 
 export const OUTREACH_BRAND = {
-  fromName: "SBMarine",
+  fromName: "SBMarine Istanbul",
   fromEmail: "seckin@sbmship.com",
   replyTo: "seckin@sbmship.com",
   signatureEmail: "s.bilgin@sbmarine.tr",

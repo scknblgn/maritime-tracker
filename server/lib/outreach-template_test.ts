@@ -1,7 +1,7 @@
 import { buildOutreachEmail, OUTREACH_BRAND } from "../shared/outreachTemplate.ts";
 
 Deno.test("OUTREACH_BRAND WhatsApp linki ve görsel URL'leri doğru biçimdedir", () => {
-  if (OUTREACH_BRAND.fromName !== "SBMarine") {
+  if (OUTREACH_BRAND.fromName !== "SBMarine Istanbul") {
     throw new Error(`Beklenmeyen fromName: ${OUTREACH_BRAND.fromName}`);
   }
   if (

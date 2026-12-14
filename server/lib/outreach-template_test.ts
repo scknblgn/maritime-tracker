@@ -36,3 +36,29 @@ Deno.test("buildOutreachEmail yeni şablonu üretir ve HTML kaçışı yapar", (
     }
   }
 });
+
+Deno.test("buildOutreachEmail mail içeriğinde hiçbir Türkçe karakter bırakmaz", () => {
+  const built = buildOutreachEmail({
+    vessel_name: "PİYALE PAŞA",
+    imo: "9150274",
+    recipient_company: "TTS DENİZCİLİK A.Ş.",
+    recipient_first_name: "Şükrü",
+    unsubscribe_url: "https://tracker.sbmship.com/functions/v1/unsubscribe?e=a&t=b",
+  });
+
+  const combined = `${built.subject}\n${built.text}\n${built.html}`;
+  if (/[çğıöşüÇĞİÖŞÜ]/.test(combined)) {
+    throw new Error("Mail içeriğinde Türkçe karakter kaldı!");
+  }
+  for (const expected of [
+    "Seckin BILGIN",
+    "SB Marine Gemi Tedarik Ve Dis Tic. San. A.S.",
+    "Evliya Celebi Mah. Genc Osman Cad. No: 45/28, Tuzla - Istanbul / Turkiye",
+    "PIYALE PASA",
+    "Dear Sukru,",
+  ]) {
+    if (!built.html.includes(expected) || !built.text.includes(expected)) {
+      throw new Error(`Beklenen ASCII metin eksik: ${expected}`);
+    }
+  }
+});

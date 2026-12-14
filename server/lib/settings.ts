@@ -29,7 +29,12 @@ export const SETTINGS: SettingSpec[] = [
     kind: "secret",
   },
   { key: "AUTO_ENRICH_ENABLED", label: "Otomatik firma bilgisi çekme", help: "Gemini ile 10 dakikada bir, en fazla 2 gemi (+ ücretsiz yerel eşleştirme)", kind: "flag" },
-  { key: "AUTO_SEND_ENABLED", label: "Otomatik mail gönderimi", help: "10 dakikada bir 1 mail, 08:00–20:00, günde en fazla 80", kind: "flag" },
+  {
+    key: "AUTO_SEND_ENABLED",
+    label: "Otomatik mail gönderimi",
+    help: "07:00–20:00 · Yeni gemi: 15 dk'da 1 · Aynı geminin 2./3. mailleri: 2 saat arayla (günde en fazla 3/gemi, toplam 80/gün)",
+    kind: "flag",
+  },
   { key: "DAILY_REPORT_ENABLED", label: "Günlük özet raporu maili (09:00)", help: "Her sabah 09:00'da dünün gemi ve mail özetini gönderir", kind: "flag" },
 ];
 

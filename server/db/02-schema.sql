@@ -77,3 +77,34 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
 );
 REVOKE ALL ON public.app_settings FROM web_anon;
 GRANT ALL ON public.app_settings TO service_role;
+
+-- Kalıcı firma havuzu: bilinen şirketlerin web siteleri ve e-postaları
+CREATE TABLE IF NOT EXISTS public.companies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  normalized_name text NOT NULL UNIQUE,
+  display_name text NOT NULL,
+  country text,
+  website text,
+  domain text,
+  emails jsonb NOT NULL DEFAULT '[]'::jsonb,
+  source text,
+  last_crawled_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS companies_domain_idx ON public.companies (domain) WHERE domain IS NOT NULL;
+
+-- AB resmi açık verisi (EMSA THETIS-MRV): IMO -> DOC şirketi referans tablosu
+CREATE TABLE IF NOT EXISTS public.mrv_vessels (
+  imo text PRIMARY KEY,
+  name text,
+  ship_type text,
+  flag text,
+  doc_company text NOT NULL,
+  reporting_period integer,
+  imported_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS mrv_vessels_doc_company_idx ON public.mrv_vessels (doc_company);
+
+GRANT SELECT ON public.companies, public.mrv_vessels TO web_anon;
+GRANT ALL ON public.companies, public.mrv_vessels TO service_role;

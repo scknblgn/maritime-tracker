@@ -11,6 +11,8 @@ import { getSetting, loadSettings } from "./lib/settings.ts";
 import { aisStats, startAisCollector } from "./lib/ais-collector.ts";
 import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
+import { ensureSchema } from "./lib/schema-migrate.ts";
+import { backfillCompaniesFromDb } from "./lib/company-store.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
 for (const [k, v] of Object.entries(Deno.env.toObject())) {
@@ -116,6 +118,12 @@ async function cleanupOldVessels() {
 }
 
 async function startBackground() {
+  try {
+    await ensureSchema();
+  } catch (e) {
+    console.error("[schema] açılış migration hatası:", e);
+  }
+
   // PostgREST hazır olana kadar ayarları okumayı dene
   for (let i = 0; ; i++) {
     try {
@@ -127,6 +135,18 @@ async function startBackground() {
     }
   }
   logSetupCodeIfNeeded();
+
+  try {
+    const { count: companyCount, error: compErr } = await db
+      .from("companies")
+      .select("id", { count: "exact", head: true });
+    if (!compErr && (companyCount ?? 0) === 0) {
+      await runJob("companies_backfill", () => backfillCompaniesFromDb(db));
+      console.log("[companies]", jobState.companies_backfill?.lastResult);
+    }
+  } catch (e) {
+    console.warn("[companies] ilk doldurma atlandı:", e);
+  }
 
   if (flag("MIGRATE_FROM_LEGACY")) {
     const { count } = await db.from("vessels").select("id", { count: "exact", head: true });

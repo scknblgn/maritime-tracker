@@ -5,8 +5,32 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.104.0";
 import { changePassword, esc, freshSessionCookie, isLoggedIn, page, sameOrigin } from "./auth.ts";
 import { getSetting, saveSetting, SETTINGS } from "./settings.ts";
+import { backfillCompaniesFromDb } from "./company-store.ts";
+import { importMrvRows, parseMrvCsv } from "./mrv-import.ts";
 
-function render(status: unknown, msg = "", err = ""): Response {
+const MAX_MRV_BYTES = 25 * 1024 * 1024;
+
+interface AdminCounts {
+  mrvVessels: number;
+  companies: number;
+}
+
+async function fetchAdminCounts(db: SupabaseClient): Promise<AdminCounts> {
+  try {
+    const [mrvRes, compRes] = await Promise.all([
+      db.from("mrv_vessels").select("imo", { count: "exact", head: true }),
+      db.from("companies").select("id", { count: "exact", head: true }),
+    ]);
+    return {
+      mrvVessels: mrvRes.count ?? 0,
+      companies: compRes.count ?? 0,
+    };
+  } catch {
+    return { mrvVessels: 0, companies: 0 };
+  }
+}
+
+function render(status: unknown, counts: AdminCounts, msg = "", err = ""): Response {
   const rows = SETTINGS.map((s) => {
     const val = getSetting(s.key);
     if (s.kind === "flag") {
@@ -33,6 +57,18 @@ ${msg ? `<p class="ok">${esc(msg)}</p>` : ""}${err ? `<p class="err">${esc(err)}
 ${rows}
 <button type="submit">Kaydet</button>
 </form></div>
+<div class="card"><form method="POST" action="/admin/mrv-import" enctype="multipart/form-data">
+<h2>AB Resmi Gemi Listesi (EMSA THETIS-MRV) Yükle</h2>
+<p>Kayıtlı MRV gemisi: <strong>${counts.mrvVessels}</strong>. Bu liste IMO numarasından resmi DOC şirketini API harcamadan bulur.</p>
+<p><small><code>https://mrv.emsa.europa.eu/#public</code> adresinden indirdiğiniz resmi gemi listesini CSV olarak kaydedip seçin (en fazla 25 MB).</small></p>
+<label>MRV CSV dosyası<input type="file" name="mrv_file" accept=".csv,.tsv,.txt,text/csv" required></label>
+<button type="submit">Listeyi içe aktar</button>
+</form></div>
+<div class="card"><form method="POST" action="/admin/companies-backfill">
+<h2>Firma Havuzunu Mevcut Kayıtlardan Güncelle</h2>
+<p>Kayıtlı firma sayısı: <strong>${counts.companies}</strong>. Mevcut gemi ve gönderilmiş mail kayıtlarındaki firma bilgilerini ortak havuzda toplar.</p>
+<button type="submit">Firma havuzunu güncelle</button>
+</form></div>
 <div class="card"><form method="POST" action="/admin/password">
 <h2>Giriş parolasını değiştir</h2>
 <label>Mevcut parola<input type="password" name="current" required autocomplete="current-password"></label>
@@ -58,7 +94,10 @@ export async function handleAdmin(
     return new Response(null, { status: 302, headers: { Location: "/auth/login?next=/admin" } });
   }
   if (req.method === "GET" && (url.pathname === "/admin" || url.pathname === "/admin/")) {
-    return render(getStatus(), url.searchParams.get("ok") ? "Kaydedildi." : "");
+    const counts = await fetchAdminCounts(db);
+    const msg = url.searchParams.get("msg") || (url.searchParams.get("ok") ? "Kaydedildi." : "");
+    const err = url.searchParams.get("err") || "";
+    return render(getStatus(), counts, msg, err);
   }
   if (req.method !== "POST") return new Response("Not found", { status: 404 });
   if (!sameOrigin(req)) return new Response("Forbidden", { status: 403 });
@@ -80,6 +119,55 @@ export async function handleAdmin(
     return new Response(null, { status: 303, headers: { Location: "/admin?ok=1" } });
   }
 
+  if (url.pathname === "/admin/mrv-import") {
+    const file = form.get("mrv_file");
+    if (!(file instanceof File) || file.size === 0) {
+      return render(getStatus(), await fetchAdminCounts(db), "", "Lütfen geçerli bir CSV dosyası seçin.");
+    }
+    if (file.size > MAX_MRV_BYTES) {
+      return render(getStatus(), await fetchAdminCounts(db), "", "Dosya boyutu 25 MB sınırını aşıyor.");
+    }
+    try {
+      const content = await file.text();
+      const parsed = parseMrvCsv(content);
+      if (parsed.length === 0) {
+        return render(
+          getStatus(),
+          await fetchAdminCounts(db),
+          "",
+          "Dosyada geçerli IMO ve şirket sütunu bulunamadı. Lütfen EMSA THETIS-MRV CSV dosyasını yükleyin.",
+        );
+      }
+      const res = await importMrvRows(db, parsed);
+      const info = encodeURIComponent(`EMSA MRV içe aktarıldı: ${res.imported} gemi kaydedildi/güncellendi.`);
+      return new Response(null, { status: 303, headers: { Location: `/admin?msg=${info}` } });
+    } catch (e) {
+      return render(
+        getStatus(),
+        await fetchAdminCounts(db),
+        "",
+        e instanceof Error ? e.message : "MRV içe aktarma başarısız.",
+      );
+    }
+  }
+
+  if (url.pathname === "/admin/companies-backfill") {
+    try {
+      const res = await backfillCompaniesFromDb(db);
+      const info = encodeURIComponent(
+        `Firma havuzu güncellendi: ${res.companiesSaved} firma (${res.vesselsScanned} gemi, ${res.logsScanned} mail kaydı tarandı).`,
+      );
+      return new Response(null, { status: 303, headers: { Location: `/admin?msg=${info}` } });
+    } catch (e) {
+      return render(
+        getStatus(),
+        await fetchAdminCounts(db),
+        "",
+        e instanceof Error ? e.message : "Firma havuzu güncellenemedi.",
+      );
+    }
+  }
+
   if (url.pathname === "/admin/password") {
     const err = await changePassword(
       db,
@@ -87,7 +175,7 @@ export async function handleAdmin(
       String(form.get("password") ?? ""),
       String(form.get("password2") ?? ""),
     );
-    if (err) return render(getStatus(), "", err);
+    if (err) return render(getStatus(), await fetchAdminCounts(db), "", err);
     // Parola değişince eski oturumlar düşer; bu tarayıcıya yeni oturum ver
     return new Response(null, {
       status: 303,

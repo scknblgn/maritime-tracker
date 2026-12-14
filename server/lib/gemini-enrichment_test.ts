@@ -76,3 +76,27 @@ Deno.test("Tanıtımla ilgisiz departmanlar elenir", () => {
     throw new Error("satın alma");
   }
 });
+
+Deno.test("TAB öneki olmadan sadece değer metni kaynak segmentindeyse bilgi korunur", () => {
+  const source = "https://example.org/vessel/9359715";
+  const found = groundedFields({
+    content: {
+      parts: [{
+        text: "manager\tAtlas Ship Management Ltd\nowner\tHayali Firma",
+      }],
+    },
+    groundingMetadata: {
+      groundingChunks: [{ web: { uri: source } }],
+      groundingSupports: [{
+        segment: { text: "Managed by Atlas Ship Management Ltd since 2022." },
+        groundingChunkIndices: [0],
+      }],
+    },
+  });
+  if (
+    found.get("manager")?.get("Atlas Ship Management Ltd") !== source ||
+    found.has("owner")
+  ) {
+    throw new Error("TAB'sız değer kaynak eşleşmesi başarısız.");
+  }
+});

@@ -1,5 +1,7 @@
 import { isTargetVessel } from "../../shared/turkishPorts.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
+import { findCachedCompany } from "../../lib/company-store.ts";
+import { lookupMrvVessel, validImo } from "../../lib/mrv-import.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,6 +11,7 @@ const corsHeaders = {
 };
 
 const BATCH_SIZE = 1;
+const LOCAL_MATCH_LIMIT = 20;
 
 export default (async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -24,19 +27,13 @@ export default (async (req: Request) => {
     });
   }
 
-  if (!Deno.env.get("GEMINI_API_KEY")) {
-    return Response.json({ skipped: "Gemini API anahtarı eksik." }, {
-      headers: corsHeaders,
-    });
-  }
-
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 
   const cutoff = new Date(Date.now() - 7 * 86400_000).toISOString();
   const { data: candidates, error: selErr } = await supabase
     .from("vessels")
     .select(
-      "mmsi, imo, name, ship_type, dimension_a, dimension_b, destination, enrichment_status",
+      "mmsi, imo, name, flag, manager, doc_company, owner, company_website, emails, ship_type, dimension_a, dimension_b, destination, enrichment_status",
     )
     .or(`enriched_at.is.null,enriched_at.lt.${cutoff}`)
     .or(
@@ -53,14 +50,76 @@ export default (async (req: Request) => {
     });
   }
 
-  const valid = (candidates || []).filter(
+  const targetCandidates = (candidates || []).filter(
     (v) => isTargetVessel(v) && /^[1-9]\d{8}$/.test(v.mmsi),
-  ).slice(0, BATCH_SIZE);
+  );
+
+  // 1) Ücretsiz yerel eşleştirme: MRV tablosu + kalıcı companies havuzu (0 API çağrısı)
+  let localMatched = 0;
+  const matchedMmsi = new Set<string>();
+  for (const v of targetCandidates) {
+    if (localMatched >= LOCAL_MATCH_LIMIT) break;
+    const imoStr = String(v.imo ?? "").trim();
+    const mrv = validImo(imoStr) ? await lookupMrvVessel(supabase, imoStr) : null;
+    const docCompany = v.doc_company || mrv?.doc_company || null;
+
+    const companiesToCheck = [v.manager, docCompany, v.owner].filter(
+      (c): c is string => typeof c === "string" && c.trim().length > 2,
+    );
+
+    let cachedMatch: Awaited<ReturnType<typeof findCachedCompany>> = null;
+    for (const cName of companiesToCheck) {
+      const hit = await findCachedCompany(supabase, cName);
+      if (hit && hit.emails.length > 0) {
+        cachedMatch = hit;
+        break;
+      }
+    }
+
+    if (!mrv && !cachedMatch) continue;
+
+    const patch: Record<string, unknown> = {};
+    if (mrv && !v.doc_company) patch.doc_company = mrv.doc_company;
+    if (mrv?.flag && !v.flag) patch.flag = mrv.flag;
+    if (cachedMatch) {
+      if (!v.company_website && cachedMatch.website) {
+        patch.company_website = cachedMatch.website;
+      }
+      if (!Array.isArray(v.emails) || v.emails.length === 0) {
+        patch.emails = cachedMatch.emails;
+        patch.enrichment_status = "ok";
+        patch.enrichment_error = null;
+        patch.enriched_at = new Date().toISOString();
+      }
+    }
+
+    if (Object.keys(patch).length > 0) {
+      const { error: upErr } = await supabase
+        .from("vessels")
+        .update(patch)
+        .eq("mmsi", v.mmsi);
+      if (!upErr && patch.emails) {
+        localMatched++;
+        matchedMmsi.add(v.mmsi);
+      }
+    }
+  }
+
+  if (!Deno.env.get("GEMINI_API_KEY")) {
+    return Response.json({
+      localMatched,
+      skipped: "Gemini API anahtarı eksik.",
+    }, { headers: corsHeaders });
+  }
+
+  const valid = targetCandidates
+    .filter((v) => !matchedMmsi.has(v.mmsi))
+    .slice(0, BATCH_SIZE);
 
   console.log(
     `[auto-enrich] candidates: ${
       candidates?.length ?? 0
-    }, selected: ${valid.length}`,
+    }, localMatched: ${localMatched}, selected: ${valid.length}`,
   );
 
   const results: Array<
@@ -109,6 +168,7 @@ export default (async (req: Request) => {
 
   return new Response(
     JSON.stringify({
+      localMatched,
       processed: results.length,
       candidates: candidates?.length ?? 0,
       results,

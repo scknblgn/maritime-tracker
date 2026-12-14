@@ -1,6 +1,9 @@
 import { buildOutreachEmail, OUTREACH_BRAND } from "../shared/outreachTemplate.ts";
 
 Deno.test("OUTREACH_BRAND WhatsApp linki ve görsel URL'leri doğru biçimdedir", () => {
+  if (OUTREACH_BRAND.fromName !== "SBMarine") {
+    throw new Error(`Beklenmeyen fromName: ${OUTREACH_BRAND.fromName}`);
+  }
   if (OUTREACH_BRAND.whatsappUrl !== "https://wa.me/905325430475") {
     throw new Error(`Beklenmeyen WhatsApp URL: ${OUTREACH_BRAND.whatsappUrl}`);
   }
@@ -29,6 +32,9 @@ Deno.test("buildOutreachEmail yeni şablonu üretir ve HTML kaçışı yapar", (
   }
   if (built.html.includes("<script>")) {
     throw new Error("HTML içinde kaçış yapılmamış <script> var");
+  }
+  if (!built.html.includes("Dear <strong>Blue Bay &amp; Co</strong> Team,")) {
+    throw new Error("Dear selamlamasında firma adı kalın değil");
   }
   for (const needle of ["supply.jpg", "safety.jpg", "repair.jpg", "https://wa.me/905325430475", "wa.me/905325430475", "unsubscribe?e=a&amp;t=b"]) {
     if (!built.html.includes(needle)) {

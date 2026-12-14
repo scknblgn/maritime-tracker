@@ -1,5 +1,5 @@
 // Dünya genelindeki sefer bildirimlerinden Türkiye varışlı kayıtları seç.
-import { isTurkishDestination } from "../shared/turkishPorts.ts";
+import { isTargetVessel, isTurkishDestination } from "../shared/turkishPorts.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.104.0";
 
 const FLUSH_INTERVAL_MS = 10_000;
@@ -11,6 +11,8 @@ interface PendingVessel {
   imo?: string;
   call_sign?: string;
   ship_type?: number;
+  dimension_a?: number;
+  dimension_b?: number;
   destination?: string;
   eta: string | null;
   last_seen_at: string;
@@ -72,18 +74,22 @@ export class VoyageQueue {
     if (region === "outside") aisStats.allReportsOutsideRegion++;
     if (region === "unknown") aisStats.missingPosition++;
     const destination = sd.Destination.replace(/[@\x00 ]+$/g, "").trim();
-    if (!isTurkishDestination(destination)) {
+    const name = String(sd.Name || msg.MetaData?.ShipName || "").replace(/[@\x00 ]+$/g, "").trim();
+    const { A, B } = sd.Dimension ?? {};
+    const dimensions = Number.isInteger(A) && A > 0 && Number.isInteger(B) && B > 0
+      ? { dimension_a: A, dimension_b: B } : {};
+    if (!isTargetVessel({ destination, name, ship_type: sd.Type, ...dimensions })) {
       if (this.tracked.delete(mmsi)) this.pending.set(mmsi, null);
       return;
     }
     const row: PendingVessel = {
       ...this.pending.get(mmsi),
+      ...dimensions,
       mmsi,
       destination,
       last_seen_at: new Date(stamp).toISOString(),
       eta: sd.Eta ? JSON.stringify(sd.Eta) : null,
     };
-    const name = String(sd.Name || msg.MetaData?.ShipName || "").replace(/[@\x00 ]+$/g, "").trim();
     if (name) row.name = name;
     if (/^[1-9]\d{6}$/.test(String(sd.ImoNumber))) row.imo = String(sd.ImoNumber);
     if (typeof sd.CallSign === "string" && sd.CallSign.trim()) row.call_sign = sd.CallSign.trim();

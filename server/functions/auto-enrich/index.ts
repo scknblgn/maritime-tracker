@@ -1,4 +1,4 @@
-import { isTurkishDestination } from "../../shared/turkishPorts.ts";
+import { isTargetVessel } from "../../shared/turkishPorts.ts";
 // Cron-tetiklemeli otomatik enrichment.
 // IMO'su olan ama enrichment_status NULL veya 'error' olan gemileri seçer
 // ve her birini sırayla enrich-vessel fonksiyonuna gönderir.
@@ -37,7 +37,7 @@ export default (async (req: Request) => {
   // (Equasis bazen geçici hata veriyor).
   const { data: candidates, error: selErr } = await supabase
     .from("vessels")
-    .select("mmsi, imo, name, destination, enrichment_status")
+    .select("mmsi, imo, name, ship_type, dimension_a, dimension_b, destination, enrichment_status")
     .not("imo", "is", null)
     .or("enrichment_status.is.null,enrichment_status.eq.error")
     .order("last_seen_at", { ascending: false })
@@ -53,7 +53,7 @@ export default (async (req: Request) => {
 
   // 7 haneli geçerli IMO filtresi (DB'de bazen "0" veya kısa değerler oluyor)
   const valid = (candidates || []).filter(
-    (v) => isTurkishDestination(v.destination) && /^\d{7}$/.test(String(v.imo || "").trim()),
+    (v) => isTargetVessel(v) && /^\d{7}$/.test(String(v.imo || "").trim()),
   ).slice(0,BATCH_SIZE);
 
   console.log(

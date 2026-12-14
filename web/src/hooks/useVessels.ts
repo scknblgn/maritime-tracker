@@ -1,3 +1,4 @@
+import { isTargetVessel } from "@/lib/turkishPorts";
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -121,7 +122,7 @@ export function useVessels() {
       if (data.length < PAGE) break;
     }
 
-    const mapped = all.map(mapVessel);
+    const mapped = all.filter(isTargetVessel).map(mapVessel);
     setVessels(mapped);
     setUpdated(new Date());
     setStatus("done");

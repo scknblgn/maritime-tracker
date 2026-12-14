@@ -3,14 +3,14 @@ import { Pause, Play, Radio, RefreshCw } from "lucide-react";
 import Header from "@/components/Header";
 import VesselTable from "@/components/VesselTable";
 import { useVessels } from "@/hooks/useVessels";
-import { isTurkishDestination } from "@/lib/turkishPorts";
+import PortSchedules from "@/components/PortSchedules";
 
 const ShipScene = lazy(() => import("@/components/ShipScene"));
 
 export default function Index() {
-  const { vessels, loading, status, startCollection, updated } = useVessels();
+  const { vessels: ships, loading, status, startCollection, updated } = useVessels();
   const [paused, setPaused] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const ships = vessels.filter((v) => isTurkishDestination(v.destination));
+  const [program, setProgram] = useState(false);
   const stats = [
     ["Türkiye varışlı", ships.length],
     ["Son 24 saat", ships.filter((v) => Date.parse(v.lastUpdate) >= Date.now() - 86400000).length],
@@ -46,28 +46,34 @@ export default function Index() {
             {paused ? <Play size={14} /> : <Pause size={14} />}
           </button>
         </section>
-        <div className="stream">
-          <div role="status" className={status === "error" ? "problem" : ""}>
-            <i />
-            {status === "error"
-              ? "Veri alınamadı"
-              : loading || status === "collecting"
-              ? "Veriler alınıyor…"
-              : "AIS kayıtları"}
-            {updated && <span>Son güncelleme {updated.toLocaleTimeString("tr-TR")}</span>}
-          </div>
-          <button onClick={startCollection} disabled={loading || status === "collecting"}>
-            <RefreshCw size={15} className={status === "collecting" ? "animate-spin" : ""} /> Yenile
-          </button>
+        <div className="source-switch">
+          <button aria-pressed={!program} onClick={() => setProgram(false)}>AIS gemileri</button>
+          <button aria-pressed={program} onClick={() => setProgram(true)}>Liman programları</button>
         </div>
-        {status === "error" && (
-          <p className="notice">
-            {updated
-              ? "Son alınan kayıtlar gösteriliyor."
-              : "Gemi listesi yüklenemedi. Bağlantınızı ve oturumunuzu kontrol edin."}
-          </p>
-        )}
-        {updated && <VesselTable vessels={ships} onRefresh={startCollection} />}
+        {program ? <PortSchedules /> : <>
+          <div className="stream">
+            <div role="status" className={status === "error" ? "problem" : ""}>
+              <i />
+              {status === "error"
+                ? "Veri alınamadı"
+                : loading || status === "collecting"
+                ? "Veriler alınıyor…"
+                : "AIS kayıtları"}
+              {updated && <span>Son güncelleme {updated.toLocaleTimeString("tr-TR")}</span>}
+            </div>
+            <button onClick={startCollection} disabled={loading || status === "collecting"}>
+              <RefreshCw size={15} className={status === "collecting" ? "animate-spin" : ""} /> Yenile
+            </button>
+          </div>
+          {status === "error" && (
+            <p className="notice">
+              {updated
+                ? "Son alınan kayıtlar gösteriliyor."
+                : "Gemi listesi yüklenemedi. Bağlantınızı ve oturumunuzu kontrol edin."}
+            </p>
+          )}
+          {updated && <VesselTable vessels={ships} onRefresh={startCollection} />}
+        </>}
       </main>
     </>
   );

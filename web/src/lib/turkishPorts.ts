@@ -164,6 +164,9 @@ Object.assign(codes, {
 
 const names = new Set([
   ...Object.values(codes).filter((name) => name.length >= 4 && !name.includes("/") && !name.includes("-")),
+  "ALTINOVA",
+  "SOLVENTAS",
+  "SAFIPORT",
   "BARTIN",
   "FILYOS",
   "KOCAELI",
@@ -183,6 +186,8 @@ const names = new Set([
   "TURKEY",
 ]);
 const aliases: Record<string, string> = {
+  "EVYAP PORT /KOCAELI": "EVYAP",
+  "ASYA PORT": "ASYAPORT",
   TURKEY: "TURKIYE",
   "KARADENIZ EREGLI": "EREGLI",
   "MERSIN PORT": "MERSIN",
@@ -202,6 +207,14 @@ export function turkishPort(value?: string | null): string | null {
   const last = legs[legs.length - 1].trim();
   if (!last) return null;
 
+  const terminal = last.replace(/[^A-Z0-9]/g, "").replace(/^TR/, "");
+  if (/^(EVYAP(PORT)?(KOCAELI)?|DPWEKORFEZ|DPW(ORLD)?EVYAPKORFEZ)$/.test(terminal)) return "EVYAP";
+  if (/^(SAFIPORT(DERINCE)?|DERINCESAFIPORT)$/.test(terminal)) return "SAFIPORT";
+  if (/^DPW(ORLD)?(EVYAP)?YARIMCA$/.test(terminal)) return "DP WORLD YARIMCA";
+  if (/^YILPORTGEBZE$/.test(terminal)) return "YILPORT";
+  if (/^ZEYTINBURNU(ANCH|ANCHORAGE|DEMIR)?$/.test(terminal)) return "ZEYTINBURNU";
+  if (/^(YALOVA)?ALTINOVA(SHIPYARDS?|TERSANE)?$/.test(terminal)) return "ALTINOVA";
+  if (/^(KUM|MAR|ASYA|YIL|POLI)PORT$/.test(terminal)) return terminal;
   const parts = last.replace(/\bTR[ _.-]+([A-Z0-9]{3})\b/g, "TR$1")
     .replace(/\bTR[ _]+/g, "").replace(/_/g, " ").split(/[-/]+/).map((s) => s.trim()).filter(Boolean);
   while (parts.length > 1 && /^(TR|TURKEY|TURKIYE|ANCH|ANCHORAGE|SHIPYARD)$/.test(parts[parts.length - 1])) {
@@ -224,4 +237,32 @@ export function turkishPort(value?: string | null): string | null {
 }
 export function isTurkishDestination(value?: string | null) {
   return turkishPort(value) !== null;
+}
+
+const holidayPorts = new Set([
+  "BODRUM", "GOCEK", "DATCA", "FETHIYE", "MARMARIS", "BOZBURUN", "KAS", "KEMER",
+  "ALTINKUM", "AYVALIK", "HISARONU", "CESME", "KUSADASI", "ALANYA",
+]);
+
+export function leisureName(name?: string | null) {
+  return /^(?:[MS]\s*\/\s*Y\b)|\b(?:YACHT|GULET|Sailboat)\b/i.test(name?.trim() ?? "");
+}
+
+// Apply the same eligibility rules to incoming reports and historical rows.
+export function isTargetVessel(v: {
+  destination?: string | null;
+  name?: string | null;
+  ship_type?: number | null;
+  dimension_a?: number | null;
+  dimension_b?: number | null;
+}) {
+  const port = turkishPort(v.destination);
+  const type = v.ship_type ?? 0;
+  if (!port || type === 36 || type === 37 || leisureName(v.name)) return false;
+  const last = v.destination?.toUpperCase().split(/>|→|\bTO\b|\bFOR\b|[;|]/).pop() ?? "";
+  if (/\b(MAR[Iİ]NA|YACHT CLUB|YAT L[Iİ]MAN[Iİ])\b/.test(last)) return false;
+  if (type >= 70 && type <= 89) return true;
+  if (holidayPorts.has(port)) return false;
+  const { dimension_a: a, dimension_b: b } = v;
+  return !(a && b && a + b < 24);
 }

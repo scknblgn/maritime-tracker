@@ -91,6 +91,10 @@ const VesselTable = ({ vessels, onRefresh }: VesselTableProps) => {
 
   const ports = useMemo(() => {
     const counts = new Map<string,number>();
+    for (const port of ["EVYAP", "SAFIPORT", "DP WORLD YARIMCA", "YILPORT", "MARPORT", "KUMPORT",
+      "ASYAPORT", "ZEYTINBURNU", "YALOVA", "ALTINOVA", "TUZLA", "DILOVASI", "POLIPORT", "SOLVENTAS"]) {
+      counts.set(port, 0);
+    }
     for(const vessel of vessels){
       const target = turkishPort(vessel.destination);
       if(target) counts.set(target,(counts.get(target)??0)+1);

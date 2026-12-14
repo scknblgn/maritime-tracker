@@ -1,4 +1,4 @@
-import { isTurkishDestination } from "../../shared/turkishPorts.ts";
+import { isTargetVessel } from "../../shared/turkishPorts.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 
 const cors = {
@@ -21,7 +21,7 @@ export default (async (req: Request) => {
   const supabase = createClient(url, key);
 
   const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const cols = "mmsi,imo,name,call_sign,ship_type_name,flag,destination,eta,owner,manager,doc_company,owner_country,company_website,emails,enrichment_status,enriched_at,first_seen_at,last_seen_at";
+  const cols = "mmsi,imo,name,call_sign,ship_type_name,flag,ship_type,dimension_a,dimension_b,destination,eta,owner,manager,doc_company,owner_country,company_website,emails,enrichment_status,enriched_at,first_seen_at,last_seen_at";
 
   const PAGE = 1000;
   let all: any[] = [];
@@ -48,7 +48,7 @@ export default (async (req: Request) => {
   ];
   const rows: string[] = [headers.join(",")];
   for (const v of all) {
-    if(!isTurkishDestination(v.destination))continue;
+    if(!isTargetVessel(v))continue;
     const emails = Array.isArray(v.emails) ? v.emails : [];
     if (emails.length === 0) continue;
     for (const e of emails) {

@@ -9,6 +9,7 @@ import { handleAuth, logSetupCodeIfNeeded } from "./lib/auth.ts";
 import { handleAdmin } from "./lib/admin.ts";
 import { getSetting, loadSettings } from "./lib/settings.ts";
 import { aisStats, startAisCollector } from "./lib/ais-collector.ts";
+import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
@@ -48,6 +49,8 @@ const handlers: Record<string, Handler> = {};
 for (const name of FUNCTION_NAMES) {
   handlers[name] = (await import(`./functions/${name}/index.ts`)).default;
 }
+
+handlers["port-schedules"] = schedules;
 
 const db = createClient(`http://127.0.0.1:${PORT}`, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -137,6 +140,8 @@ async function startBackground() {
   }
 
   maybeStartAis();
+  refreshPrograms();
+  setInterval(refreshPrograms, 30 * 60_000);
   if (!aisStarted) console.warn("[ais] AISSTREAM_API_KEY yok, toplayıcı bekliyor");
 
   every(5 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");

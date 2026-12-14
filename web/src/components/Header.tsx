@@ -1,4 +1,4 @@
-import { Mail, Radar, Settings, Waves } from "lucide-react";
+import { Building2, Mail, Radar, Settings, Waves } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 
 export default function Header() {
@@ -11,6 +11,9 @@ export default function Header() {
         <nav aria-label="Ana menü">
           <NavLink to="/">
             <Radar />Gemi takibi
+          </NavLink>
+          <NavLink to="/companies">
+            <Building2 />Firmalar
           </NavLink>
           <NavLink to="/outreach">
             <Mail />E-posta

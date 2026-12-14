@@ -468,6 +468,18 @@ export default async function handler(req: Request) {
   );
   const step1Phone = String(updates.company_phone ?? vessel.company_phone ?? "").trim() || null;
   const step1Address = String(updates.company_address ?? vessel.company_address ?? "").trim() || null;
+  const managerName = String(updates.manager ?? vessel.manager ?? "").trim();
+  const docName = String(updates.doc_company ?? vessel.doc_company ?? "").trim();
+  const roleFor = (companyName: string) =>
+    companyName === managerName ? "İşletmeci" : companyName === docName ? "DOC şirketi" : "Armatör";
+  const buildVesselRef = (companyName: string) => ({
+    mmsi,
+    imo: resolvedImo || null,
+    name: vessel.name ? String(vessel.name) : null,
+    flag: String(updates.flag ?? vessel.flag ?? "") || null,
+    role: roleFor(companyName),
+    last_seen_at: new Date().toISOString(),
+  });
 
   for (let idx = 0; idx < companies.length; idx++) {
     const rawCompany = companies[idx];
@@ -484,6 +496,15 @@ export default async function handler(req: Request) {
       (Date.now() - Date.parse(cached.last_crawled_at)) < COMPANY_CACHE_TTL_MS;
 
     if (cacheFresh && cached) {
+      const alreadyLinked = cached.vessels.some(
+        (v) => (resolvedImo && v.imo === resolvedImo) || v.mmsi === mmsi,
+      );
+      if (!alreadyLinked) {
+        await upsertCompany(db, {
+          name: rawCompany,
+          vessel: buildVesselRef(rawCompany),
+        });
+      }
       for (const c of cached.emails) {
         if (!matchedContacts.has(c.value)) matchedContacts.set(c.value, c);
       }
@@ -569,7 +590,10 @@ export default async function handler(req: Request) {
       }
     }
 
-    if (firmContacts.length > 0 || companySite || companyPhone || companyAddress) {
+    if (
+      firmContacts.length > 0 || companySite || companyPhone || companyAddress ||
+      !isLikelyOffshoreShell(rawCompany)
+    ) {
       await upsertCompany(db, {
         name: rawCompany,
         country: String(updates.owner_country ?? vessel.owner_country ?? "") || null,
@@ -577,6 +601,7 @@ export default async function handler(req: Request) {
         phone: companyPhone,
         address: companyAddress,
         emails: firmContacts,
+        vessel: buildVesselRef(rawCompany),
         source: didCrawl ? "website+gemini" : "gemini",
         crawled: didCrawl || firmContacts.length > 0,
       });

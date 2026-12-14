@@ -41,6 +41,7 @@ const FUNCTION_NAMES = [
   "collect-ais",
   "enrich-vessel",
   "auto-enrich",
+  "batch-enrich",
   "send-outreach-email",
   "auto-send-outreach",
   "export-companies-csv",
@@ -137,13 +138,8 @@ async function startBackground() {
   logSetupCodeIfNeeded();
 
   try {
-    const { count: companyCount, error: compErr } = await db
-      .from("companies")
-      .select("id", { count: "exact", head: true });
-    if (!compErr && (companyCount ?? 0) === 0) {
-      await runJob("companies_backfill", () => backfillCompaniesFromDb(db));
-      console.log("[companies]", jobState.companies_backfill?.lastResult);
-    }
+    await runJob("companies_backfill", () => backfillCompaniesFromDb(db));
+    console.log("[companies]", jobState.companies_backfill?.lastResult);
   } catch (e) {
     console.warn("[companies] ilk doldurma atlandı:", e);
   }

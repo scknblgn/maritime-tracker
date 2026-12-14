@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS public.companies (
   phone text,
   address text,
   emails jsonb NOT NULL DEFAULT '[]'::jsonb,
+  vessels jsonb NOT NULL DEFAULT '[]'::jsonb,
   source text,
   last_crawled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),

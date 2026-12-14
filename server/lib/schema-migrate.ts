@@ -33,6 +33,7 @@ const SCHEMA_STATEMENTS = [
   `GRANT ALL ON public.companies, public.mrv_vessels TO service_role`,
   `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS phone text`,
   `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS address text`,
+  `ALTER TABLE public.companies ADD COLUMN IF NOT EXISTS vessels jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_phone text`,
   `ALTER TABLE public.vessels ADD COLUMN IF NOT EXISTS company_address text`,
   `NOTIFY pgrst, 'reload schema'`,

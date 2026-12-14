@@ -62,10 +62,28 @@ type SuppressionRow = {
   source: string | null;
 };
 
+type CompanyRow = {
+  id: string;
+  normalized_name: string;
+  display_name: string;
+  country: string | null;
+  website: string | null;
+  domain: string | null;
+  phone: string | null;
+  address: string | null;
+  emails: Json;
+  vessels: Json;
+  source: string | null;
+  last_crawled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
       vessels: Table<VesselRow, Partial<VesselRow> & { mmsi: string }>;
+      companies: Table<CompanyRow, Partial<CompanyRow> & { normalized_name: string; display_name: string }>;
       email_outreach_log: Table<
         OutreachRow,
         Partial<OutreachRow> & { mmsi: string; recipient_email: string }

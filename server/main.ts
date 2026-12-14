@@ -187,7 +187,21 @@ async function startBackground() {
   if (!aisStarted) console.warn("[ais] AISSTREAM_API_KEY yok, toplayıcı bekliyor");
 
   every(10 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
-  every(10 * 60_000, "auto-send-outreach", () => callFunction("auto-send-outreach"), "AUTO_SEND_ENABLED");
+  every(
+    15 * 60_000,
+    "auto-send-outreach",
+    () => callFunction("auto-send-outreach", { mode: "primary" }),
+    "AUTO_SEND_ENABLED",
+  );
+  jobState["auto-send-followups"] = { lastResult: "henüz çalışmadı" };
+  setTimeout(() => {
+    every(
+      5 * 60_000,
+      "auto-send-followups",
+      () => callFunction("auto-send-outreach", { mode: "followup" }),
+      "AUTO_SEND_ENABLED",
+    );
+  }, 60_000);
   every(60 * 60_000, "cleanup-old-vessels", cleanupOldVessels);
   every(24 * 60 * 60_000, "mrv-auto-sync", () => syncMrvFromEmsa(db));
   every(15 * 60_000, "daily-summary-email", () => maybeSendDailyReport(db), "DAILY_REPORT_ENABLED");

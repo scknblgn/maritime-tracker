@@ -15,8 +15,7 @@ Kısa özet (AGENTS.md her zaman önceliklidir):
 - `main` dalına giden her commit GitHub Actions ile derlenir ve **canlı VPS otomatik güncellenir**
   (https://tracker.sbmship.com). Bu yüzden `main`'e sadece derlenen ve test edilen kod gönder; büyük
   değişikliklerde ayrı dal + Pull Request aç ve sahibin onayını bekle.
-- Push'tan önce: `cd web && npm ci && npx tsc --noEmit && npm run build` ve `deno check server/main.ts`.
+- Push'tan önce: `cd web && npm ci && npx tsc --noEmit && npm run build`, `deno check --node-modules-dir=none server/main.ts` ve `deno test --node-modules-dir=none --allow-net=127.0.0.1 server/lib/`.
 - Veritabanını silen/sıfırlayan, Docker birimlerini (volume) kaldıran ya da eski Supabase projesini değiştiren
   bir işlemi sahibin açık onayı olmadan yapma.
-- Equasis iki hesap rotasyonunu (`EQUASIS_ROTATION`) açma. Otomatik zenginleştirme ve otomatik mail
-  gönderimi, eski Supabase işleri durdurulana kadar kapalı kalmalı (çift mail riski).
+- Equasis iki hesap rotasyonunu (`EQUASIS_ROTATION`) açma. Eski Supabase zamanlı işleri kapatıldığı için VPS otomasyonu açıktır; ancak eski Supabase projesinde zamanlı işleri yeniden açmayın (çift mail riski).

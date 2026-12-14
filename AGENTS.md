@@ -1,14 +1,17 @@
 # AGENTS.md — Maritime Tracker
 
-Bu dosya, bu repoda çalışan yapay zekâ ajanları (Codex, Claude Code vb.) ve geliştiriciler içindir.
+Bu dosya, bu repoda çalışan yapay zekâ ajanları (Codex, Claude Code, Antigravity vb.) ve geliştiriciler içindir.
 Önce bunu okuyun. Proje sahibi teknik konularda yeni başlayan biri; ona Türkçe ve sade anlatın.
 
 ## Ne yapar
 
-SB Marine için gemi takip ve tanıtım maili aracı:
-- Dünya genelindeki Türkiye varışlı gemileri AISStream üzerinden 7/24 dinler (`server/lib/ais-collector.ts`).
-- Gemilerin sahip/işletmeci firmalarını Equasis ile bulur (`server/functions/enrich-vessel`, `auto-enrich`).
-- Bu firmalara Resend ile tanıtım maili gönderir; abonelikten çıkma ve engel listesi vardır.
+SB Marine için gemi takip, firma istihbarat ve otomatik tanıtım aracı:
+- Dünya genelindeki Türkiye varışlı gemileri AISStream üzerinden 7/24 dinler (`server/lib/ais-collector.ts`), gelen seferleri kalıcı `vessel_visits` tablosunda biriktirir (`server/lib/vessel-visits.ts`).
+- AB resmi gemi listesi (EMSA THETIS-MRV) verisini ayda bir otomatik eşitler (`server/lib/mrv-import.ts`) ve gemi-firma eşleştirmesini ortak `companies` havuzunda saklar (`server/lib/company-store.ts`).
+- Sahip/işletmeci firma bilgilerini, e-posta adreslerini ve WhatsApp hatlarını Equasis + Gemini Google Arama + doğrudan şirket web sitesi tarayıcısı (`server/lib/website-crawler.ts`, `server/functions/enrich-vessel`, `auto-enrich`, `scan-whatsapp`) ile bulur.
+- Resend ile tanıtım maili gönderir (`server/functions/send-outreach-email`, `auto-send-outreach`); abonelikten çıkma ve engel listesi (`email_suppression`, `resend-webhook`, `unsubscribe`) vardır.
+- `/reports` sayfasından ve her sabah 09:00'da otomatik özet e-postasından (`server/lib/reports.ts`, `server/lib/daily-report-email.ts`) günlük/haftalık istatistikler ve 1/2/3 aylık tekrar gelen gemiler takip edilir.
+- `/whatsapp` ve `/companies` sayfalarından bulunan WhatsApp numaralarına tek tıkla hazır kısa mesaj açılır (`web/src/lib/whatsapp.ts`).
 
 Canlı adres: https://tracker.sbmship.com (giriş parolası ile korunur).
 
@@ -27,10 +30,20 @@ Tanım: `deploy/docker-compose.yml`.
 | backup | `ghcr.io/scknblgn/maritime-tracker-backup` | Her gece 03:30 (İstanbul) pg_dump; yerelde 7 gün, Google Drive'da (rclone crypt) 30 gün |
 
 - `server/main.ts`: eski Supabase Edge Function'larını `/functions/v1/<ad>` altında çalıştırır,
-  zamanlanmış işleri yürütür, `/auth/*` (giriş) ve `/admin` (Ayarlar) sayfalarını sunar.
-- `server/functions/`: Supabase'den alınan fonksiyonlar, küçük uyarlamalarla. Orijinalleri `server/supabase-original/`.
+  zamanlanmış işleri yürütür, `/auth/*` (giriş), `/admin` (Ayarlar) ve `/status` sayfalarını sunar.
+- Zamanlanmış işler (`server/main.ts`):
+  - `auto-enrich`: her 10 dakikada bir en fazla 2 gemi (`AUTO_ENRICH_ENABLED`).
+  - `auto-send-outreach`: her 15 dakikada bir yeni gemilere ilk mail (`mode: "primary"`, `AUTO_SEND_ENABLED`).
+  - `auto-send-followups`: her 5 dakikada bir kontrol eder; ilk mailden 2 saat sonra aynı geminin diğer adreslerine günde en fazla 3/gemi ve kurumsal domain başı max 3/gün mail atar (`mode: "followup"`, `AUTO_SEND_ENABLED`). Çalışma saatleri 07:00–20:00 (İstanbul), günlük toplam üst sınır 80.
+  - `daily-summary-email`: her sabah 09:00'da dünün gemi ve mail özetini gönderir (`DAILY_REPORT_ENABLED`).
+  - `mrv-auto-sync`: günde bir kontrol edip 30 günde bir EMSA THETIS-MRV listesini günceller.
+  - `cleanup-old-vessels`: saatlik; 7 gündür görülmeyen gemileri `vessels` tablosundan temizler (`vessel_visits` geçmişi silinmez).
+- `server/lib/schema-migrate.ts`: sunucu açılışında `ensureSchema()` ile yeni tablo ve sütunları geriye uyumlu şekilde ekler.
+- `server/functions/`: Supabase'den alınan fonksiyonlar, uyarlamalarla. Orijinalleri `server/supabase-original/`.
 - `web/`: React + Vite arayüzü. Supabase JS istemcisi kullanılmaya devam eder ama aynı alan adındaki PostgREST'e bağlanır.
-- `web/src/lib/outreachTemplate.ts` hem arayüzde hem sunucuda kullanılır (`server/shared/` sembolik bağ).
+- Paylaşılan dosyalar (`web/src/lib/` -> `server/shared/` sembolik bağ, `deploy/functions.Dockerfile` içinde kopyalanır):
+  `outreachTemplate.ts`, `turkishPorts.ts`, `eta.ts`, `whatsapp.ts`.
+- Not: `coldmail` / `coldmail.sbmship.com` başka projeler ve kampanyalar için ayrı bir sistemdir; Maritime Tracker kapsamında değildir, dokunulmaz.
 
 ## Gizli bilgiler — KURALLAR
 
@@ -38,16 +51,16 @@ Tanım: `deploy/docker-compose.yml`.
 ya da `.env` dosyası koymayın.
 
 - Sunucu içi parolalar VPS'te otomatik üretilir (`secrets` birimi), repoda yoktur.
-- API anahtarları (Equasis, Resend, Google Drive token, yedek şifreleme parolası)
-  sitenin **Ayarlar** (`/admin`) sayfasından girilir ve veritabanındaki `app_settings` tablosunda durur.
-  Bu sayfa değerleri asla geri göstermez.
+- API anahtarları (`AISSTREAM_API_KEY`, `GEMINI_API_KEY`, `RESEND_API_KEY`, `ALERT_EMAIL`,
+  `RCLONE_GDRIVE_TOKEN`, `BACKUP_ENCRYPTION_PASSWORD`) sitenin **Ayarlar** (`/admin`) sayfasından
+  girilir ve veritabanındaki `app_settings` tablosunda durur. Bu sayfa değerleri asla geri göstermez.
 - Kullanıcıdan anahtarları sohbete yapıştırmasını istemeyin; Ayarlar sayfasına girmesini söyleyin.
 - Equasis iki hesap arasında geçiş (`EQUASIS_ROTATION`) kapalıdır. Equasis kullanım şartlarının buna izin
   verdiği sahip tarafından doğrulanmadan açmayın.
 
 ## Değişiklik nasıl yayına çıkar
 
-1. `main` dalına push.
+1. `main` dalına push (büyük değişikliklerde ayrı dal + PR ile).
 2. GitHub Actions (`.github/workflows/build.yml`) 4 imajı derler ve ghcr.io'ya `:latest` ve `:<sha>` olarak yükler.
 3. `deploy` işi, repo secret'ı `HOSTINGER_API_TOKEN` tanımlıysa Hostinger API ile
    `POST /api/vps/v1/virtual-machines/2270769/docker/maritime/update` çağırır: VPS yeni imajları çeker,
@@ -58,54 +71,58 @@ Notlar:
   uygulamak için projenin Hostinger panelinden (Docker Manager) yeniden dağıtılması gerekir.
 - Derleme başarısızsa VPS'e dokunulmaz. Actions sekmesinden logu kontrol edin.
 - Veritabanı şeması (`server/db/02-schema.sql`) sadece veritabanı **ilk kez** oluşurken çalışır.
-  Şema değişikliği için ayrı, geriye uyumlu bir migration yolu ekleyin (ör. `server/main.ts` açılışında
-  `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` çalıştıran bir adım);
-  mevcut veriyi silecek bir işlem yapmayın.
+  Yeni tablo/sütun değişikliklerini mutlaka `server/lib/schema-migrate.ts` (`ensureSchema()`) içine de
+  idempotent (`IF NOT EXISTS`) olarak ekleyin; mevcut veriyi silecek bir işlem yapmayın.
 
 ## Yerelde geliştirme
 
-Gerekenler: Git, Node.js 22, Deno 2.1. Repo: `git clone https://github.com/scknblgn/maritime-tracker`.
+Gerekenler: Git, Node.js 22, Deno 2.1+. Repo: `git clone https://github.com/scknblgn/maritime-tracker`.
 
-- Arayüz: `cd web && npm ci && npm run build` (veya `npm run dev`). TypeScript kontrolü: `npx tsc --noEmit`.
-- Sunucu: Deno 2.1 ile `deno check server/main.ts`.
+- Arayüz: `cd web && npm ci && npx tsc --noEmit && npm run build` (veya `npm run dev`).
+- Sunucu kontrol ve testleri:
+  `deno check --node-modules-dir=none server/main.ts`
+  `deno test --node-modules-dir=none --allow-net=127.0.0.1 server/lib/`
+- Uyumluluk: Docker imajı **Deno 2.1.4** kullanır; yeni TS sözdizimlerinden ve relative `.ts` dışı importlardan kaçının.
+- PostgREST sayfalama notu: Büyük tablolarda (`vessels`, `email_outreach_log`, `vessel_visits`, `companies`)
+  `.range()` yerine imleç sayfalaması (`.order("id", { ascending: true }).gt("id", lastId).limit(1000)`)
+  kullanın; `.range()` 1.000'in tam katlarında HTTP 416 (`PGRST103`) verebilir.
 - Uçtan uca test için yerelde PostgreSQL 16, PostgREST 12 ve Caddy çalıştırılabilir; ortam değişkenleri
   `deploy/docker-compose.yml` içindeki `functions` servisindekilerle aynıdır.
 
-## Mevcut durum (2026-12-14)
+## Mevcut durum (2026-12-15)
 
-- VPS'te tüm servisler çalışıyor, HTTPS aktif, sahip giriş parolasını belirledi.
-- Supabase'den taşınan veri: 403 gemi, 2.491 mail kaydı.
-- **Google Drive yedeği henüz çalışmıyor.** Sunucu yedekleri yerelde alınıyor ama `backup` logu
-  "Google Drive ayarlanmamış" diyor. Ayarlar sayfasında iki alan birlikte dolu olmalı:
-  `RCLONE_GDRIVE_TOKEN` (`rclone authorize "drive"` çıktısı, `{"access_token":...}`) ve
-  `BACKUP_ENCRYPTION_PASSWORD`.
-- Otomatik yayın (`HOSTINGER_API_TOKEN` secret'ı) kuruldu ve test edildi: push → derleme → VPS güncellemesi
-  çalışıyor, veriler korunuyor.
-- `AUTO_ENRICH_ENABLED` ve `AUTO_SEND_ENABLED` VPS'te **kapalı**: eski Supabase işleri hâlâ çalışıyor,
-  aynı firmaya iki kez mail gitmesin diye.
+- VPS'te tüm servisler çalışıyor, HTTPS aktif, otomatik yayın (`HOSTINGER_API_TOKEN`) aktif.
+- Eski Supabase projesindeki 4 `pg_cron` işi (`collect-ais-every-minute`, `auto-enrich-vessels`,
+  `auto-send-outreach-every-10-min`, `cleanup-cron-logs`) durduruldu.
+- `/admin` üzerinde `AUTO_ENRICH_ENABLED`, `AUTO_SEND_ENABLED` ve `DAILY_REPORT_ENABLED` **açık**.
+- Resend üzerinde `sbmship.com` alan adı doğrulandı (`SBMarine Istanbul <seckin@sbmship.com>`),
+  Hostinger'dan `seckin@sbmship.com -> s.bilgin@sbmarine.tr` yönlendirmesi kuruldu ve
+  Resend webhook `https://tracker.sbmship.com/functions/v1/resend-webhook` adresine bağlandı.
+- Mail şablonu (`web/src/lib/outreachTemplate.ts`): tamamen Türkçe karaktersiz (ASCII) İngilizce,
+  `Provisions` hariç kırmızı başlıklı 5 hizmet grubu, 4 görsel ve WhatsApp bağlantılı tasarım.
+- EMSA THETIS-MRV (17.991 gemi), Firma Havuzu (`/companies`), Kalıcı Sefer Geçmişi ve Raporlar (`/reports`),
+  WhatsApp rehberi (`/whatsapp`), 30+ gün eski ETA ayrımı ve çift kanallı mail temposu (07:00–20:00,
+  15 dk yeni gemi + 2 saat arayla takip) canlıda.
+- **Google Drive yedeği henüz bağlı değil:** Sunucu yedekleri yerelde alınıyor ama Drive için `/admin`
+  sayfasında `RCLONE_GDRIVE_TOKEN` ve `BACKUP_ENCRYPTION_PASSWORD` birlikte girilmeli.
 
 ## Hangi ajan neye erişebilir
 
 Kod tarafını her ajan yapabilir. Şu işler ek erişim ister (Hostinger hesabı, Supabase hesabı veya Resend paneli);
 ajanın bu erişimi yoksa sahibe ne yapması gerektiğini adım adım yaz:
 - VPS servis durumu ve logları (Hostinger paneli → VPS → Docker Manager → `maritime` projesi)
-- Eski Supabase projesindeki işler ve veriler
-- Resend webhook ayarı
+- Eski Supabase projesindeki veriler (`email_suppression`)
+- Resend paneli ayarları
 
 ## Açık işler
 
-1. `email_suppression` (engel listesi) tablosundaki 1 kayıt eski Supabase'den taşınmadı (anon rolü okuyamıyor).
-   Elle taşınmalı.
-2. Eski abonelikten çıkma linkleri Supabase fonksiyon adresine ve Supabase'deki `UNSUBSCRIBE_SECRET`'a bağlı.
-   Supabase'deki `unsubscribe` fonksiyonu kapatılmamalı ya da VPS'e yönlendiren bir vekile çevrilmeli.
-3. Resend webhook adresi `https://tracker.sbmship.com/functions/v1/resend-webhook` olarak güncellenmeli.
-4. Yeni sistem doğrulandıktan sonra, **sahibin onayıyla**: eski Supabase projesindeki pg_cron işleri durdurulur
-   (`auto-enrich`, `collect-ais-every-minute`, `auto-send-outreach`, `cleanup-cron-logs`), ardından Ayarlar
-   sayfasında otomatik zenginleştirme ve otomatik gönderim açılır.
-5. Arayüz paketi ~690 kB; kod bölme (code splitting) ile küçültülebilir.
+1. Google Drive şifreli yedeğinin `/admin` sayfasından etkinleştirilmesi (`RCLONE_GDRIVE_TOKEN` + `BACKUP_ENCRYPTION_PASSWORD`).
+2. Eski Supabase `email_suppression` (engel listesi) tablosundaki 1 kaydın elle yeni sisteme taşınması.
+3. Eski maillerdeki abonelikten çıkma linkleri için eski Supabase `unsubscribe` fonksiyonunun bir süre daha korunması.
+4. Arayüz ana paketi (~770 kB); isteğe bağlı kod bölme (`code splitting`) ile küçültülebilir.
 
 ## Eski sistem (referans)
 
 - Supabase projesi: `cmqaagwanyibvqovlxfp` (organizasyon "Sbmarine Vessel Project", Sidney bölgesi).
 - Lovable projesi: Maritime Tracker (eski arayüz).
-Taşıma tamamlanıp sahip onaylayana kadar bunlar silinmemeli.
+Eski abonelikten çıkma linkleri ve 1 suppression kaydı taşınana kadar silinmemeli; zamanlı işler ise yeniden açılmamalı.

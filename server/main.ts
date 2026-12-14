@@ -10,7 +10,6 @@ import { handleAdmin } from "./lib/admin.ts";
 import { getSetting, loadSettings } from "./lib/settings.ts";
 import { aisStats, startAisCollector } from "./lib/ais-collector.ts";
 import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
-import { resolveMissingImos } from "./lib/imo-lookup.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
 
 // Gizli değerler dosyadan da okunabilir: JWT_SECRET_FILE=/secrets/jwt_secret gibi
@@ -145,8 +144,7 @@ async function startBackground() {
   setInterval(refreshPrograms, 30 * 60_000);
   if (!aisStarted) console.warn("[ais] AISSTREAM_API_KEY yok, toplayıcı bekliyor");
 
-  every(5 * 60_000, "mmsi-to-imo", () => resolveMissingImos(db));
-  every(5 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
+  every(30 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
   every(10 * 60_000, "auto-send-outreach", () => callFunction("auto-send-outreach"), "AUTO_SEND_ENABLED");
   every(60 * 60_000, "cleanup-old-vessels", cleanupOldVessels);
 }

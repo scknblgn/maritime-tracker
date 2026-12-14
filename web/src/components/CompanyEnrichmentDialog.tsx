@@ -85,32 +85,9 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
     }
     setLoading(true);
     try {
-      let { data, error } = await supabase.functions.invoke("enrich-vessel", {
+      const { data, error } = await supabase.functions.invoke("enrich-vessel", {
         body: { imo: effectiveImo, mmsi: normalizedMmsi, name: vessel.name },
       });
-      const primaryErrorMessage = await getInvokeErrorMessage(error);
-
-      const isTransportError = error instanceof FunctionsFetchError || error instanceof FunctionsRelayError;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const needsFallback = !data || (data as any)?.code === "NOT_FOUND" || isTransportError;
-      if (needsFallback) {
-        console.log("[enrich] enrich-vessel başarısız, collect-ais fallback deneniyor", { error, data });
-        const fallback = await supabase.functions.invoke("collect-ais", {
-          body: { action: "enrich-vessel", imo: effectiveImo, mmsi: normalizedMmsi, name: vessel.name },
-        });
-
-        if (fallback.error) {
-          throw new Error(await getInvokeErrorMessage(fallback.error) || primaryErrorMessage || "Veri alınamadı.");
-        }
-
-        if (!isEnrichmentPayload(fallback.data)) {
-          throw new Error(primaryErrorMessage || "Zenginleştirme verisi alınamadı.");
-        }
-
-        data = fallback.data;
-        error = null;
-      }
-
       if (error) throw new Error(await getInvokeErrorMessage(error) || "Veri alınamadı.");
       if (!data) throw new Error("Boş cevap");
       if (!isEnrichmentPayload(data)) {
@@ -121,7 +98,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
       const d = data as any;
       const status = d?.enrichment_status;
       if (status === "ok") {
-        toast({ title: "✓ Bilgi alındı", description: "Equasis firma bilgileri güncellendi." });
+        toast({ title: "✓ Bilgi alındı", description: "Gemini firma bilgileri güncellendi." });
       } else if (status === "partial") {
         toast({
           title: "Kısmi başarı",
@@ -183,7 +160,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
             <div className="bg-muted/40 border border-border rounded-lg px-3 py-2.5 space-y-2">
               <p className="text-xs text-foreground font-medium flex items-center gap-1.5">
                 <Hash className="h-3.5 w-3.5" />
-                IMO numarası bulunamadı — Equasis'ten bakıp manuel girebilirsin
+                IMO numarası bulunamadı — Gemini ile araştırabilir veya elle girebilirsin
               </p>
               <div className="flex gap-2 items-center">
                 <Input
@@ -226,7 +203,7 @@ const CompanyEnrichmentDialog = ({ vessel, open, onOpenChange, onUpdated }: Comp
 
           <div>
             <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-              <Building2 className="h-4 w-4" /> Şirketler (Equasis)
+              <Building2 className="h-4 w-4" /> Şirketler
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
               <InfoBox label="Kayıtlı armatör" value={vessel.owner} sub={vessel.ownerCountry} />

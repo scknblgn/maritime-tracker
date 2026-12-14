@@ -7,13 +7,13 @@ export const OUTREACH_BRAND = {
   fromName: "SB Marine",
   fromEmail: "seckin@sbmship.com",
   replyTo: "seckin@sbmship.com",
-  companyFull: "SB Marine Gemi Tedarik Ve Dış Tic. San. A.Ş.",
-  contactName: "Seçkin BİLGİN",
+  companyFull: "SB Marine Gemi Tedarik Ve Dis Tic. San. A.S.",
+  contactName: "Seckin BILGIN",
   phone: "+90 532 543 04 75",
   whatsappUrl: "https://wa.me/905325430475",
   website: "www.sbmarine.tr",
   websiteUrl: "https://www.sbmarine.tr",
-  address: "Evliya Çelebi Mah. Genç Osman Cad. No: 45/28, Tuzla — Istanbul / Türkiye",
+  address: "Evliya Celebi Mah. Genc Osman Cad. No: 45/28, Tuzla - Istanbul / Turkiye",
   supplyImageUrl: `${PUBLIC_BASE_URL}/email-assets/supply.jpg`,
   safetyImageUrl: `${PUBLIC_BASE_URL}/email-assets/safety.jpg`,
   repairImageUrl: `${PUBLIC_BASE_URL}/email-assets/repair.jpg`,
@@ -33,6 +33,22 @@ export interface BuiltEmail {
   html: string;
 }
 
+function stripTurkishChars(s: string): string {
+  return s
+    .replace(/ç/g, "c")
+    .replace(/Ç/g, "C")
+    .replace(/ğ/g, "g")
+    .replace(/Ğ/g, "G")
+    .replace(/ı/g, "i")
+    .replace(/İ/g, "I")
+    .replace(/ö/g, "o")
+    .replace(/Ö/g, "O")
+    .replace(/ş/g, "s")
+    .replace(/Ş/g, "S")
+    .replace(/ü/g, "u")
+    .replace(/Ü/g, "U");
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -44,10 +60,10 @@ function escapeHtml(s: string): string {
 
 export function buildOutreachEmail(item: OutreachInput): BuiltEmail {
   const b = OUTREACH_BRAND;
-  const vessel = item.vessel_name?.trim() || "your vessel";
+  const vessel = stripTurkishChars(item.vessel_name?.trim() || "") || "your vessel";
   const imo = item.imo?.trim();
-  const company = item.recipient_company?.trim();
-  const firstName = item.recipient_first_name?.trim();
+  const company = stripTurkishChars(item.recipient_company?.trim() || "");
+  const firstName = stripTurkishChars(item.recipient_first_name?.trim() || "");
   const unsub = item.unsubscribe_url?.trim() || `${PUBLIC_BASE_URL}/unsubscribe`;
 
   const subject = `${vessel}${imo ? ` (IMO ${imo})` : ""} — Turkish port call / support`;
@@ -122,7 +138,7 @@ ${unsub}
                 <span style="font-size:11.5px;color:#64748b;">${escapeHtml(b.address)}</span>
               </div>
 
-              <!-- İmza Altı Kompakt 3'lü İş Fotoğrafı Şeridi -->
+              <!-- Compact 3-photo service strip -->
               <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0;padding-top:12px;">
                 <tr>
                   <td width="33.3%" valign="top" style="padding:12px 4px 0 0;">

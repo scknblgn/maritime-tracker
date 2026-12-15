@@ -34,7 +34,7 @@ Tanım: `deploy/docker-compose.yml`.
 - Zamanlanmış işler (`server/main.ts`):
   - `auto-enrich`: her 10 dakikada bir en fazla 2 gemi (`AUTO_ENRICH_ENABLED`).
   - `auto-send-outreach`: her 15 dakikada bir yeni gemilere ilk mail (`mode: "primary"`, `AUTO_SEND_ENABLED`).
-  - `auto-send-followups`: her 5 dakikada bir kontrol eder; ilk mailden 2 saat sonra aynı geminin diğer adreslerine günde en fazla 3/gemi ve kurumsal domain başı max 3/gün mail atar (`mode: "followup"`, `AUTO_SEND_ENABLED`). Çalışma saatleri 07:00–20:00 (İstanbul), günlük toplam üst sınır 80.
+  - `auto-send-followups`: her 15 dakikada bir kontrol eder; yalnızca ilk maili son 7 gün içinde atılmış gemilerin diğer adreslerine ilk mailden 2 saat sonra günde en fazla 3/gemi ve kurumsal domain başı max 3/gün mail atar (`mode: "followup"`, `AUTO_SEND_ENABLED`). Çalışma saatleri 07:00–20:00 (İstanbul), günlük toplam üst sınır 80.
   - `daily-summary-email`: her sabah 09:00'da dünün gemi ve mail özetini gönderir (`DAILY_REPORT_ENABLED`).
   - `mrv-auto-sync`: günde bir kontrol edip 30 günde bir EMSA THETIS-MRV listesini günceller.
   - `cleanup-old-vessels`: saatlik; 7 gündür görülmeyen gemileri `vessels` tablosundan temizler (`vessel_visits` geçmişi silinmez).

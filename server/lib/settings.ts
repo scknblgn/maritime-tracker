@@ -32,7 +32,7 @@ export const SETTINGS: SettingSpec[] = [
   {
     key: "AUTO_SEND_ENABLED",
     label: "Otomatik mail gönderimi",
-    help: "07:00–20:00 · Yeni gemi: 15 dk'da 1 · Aynı geminin 2./3. mailleri: 2 saat arayla (günde en fazla 3/gemi, toplam 80/gün)",
+    help: "07:00–20:00 · Yeni gemi: 15 dk'da 1 · Takip (son 7 günün gemileri): ayrı 15 dk kanalında, 2 saat arayla (günde max 3/gemi, toplam 80/gün)",
     kind: "flag",
   },
   { key: "DAILY_REPORT_ENABLED", label: "Günlük özet raporu maili (09:00)", help: "Her sabah 09:00'da dünün gemi ve mail özetini gönderir", kind: "flag" },

@@ -196,12 +196,12 @@ async function startBackground() {
   jobState["auto-send-followups"] = { lastResult: "henüz çalışmadı" };
   setTimeout(() => {
     every(
-      5 * 60_000,
+      15 * 60_000,
       "auto-send-followups",
       () => callFunction("auto-send-outreach", { mode: "followup" }),
       "AUTO_SEND_ENABLED",
     );
-  }, 60_000);
+  }, 2 * 60_000);
   every(60 * 60_000, "cleanup-old-vessels", cleanupOldVessels);
   every(24 * 60 * 60_000, "mrv-auto-sync", () => syncMrvFromEmsa(db));
   every(15 * 60_000, "daily-summary-email", () => maybeSendDailyReport(db), "DAILY_REPORT_ENABLED");

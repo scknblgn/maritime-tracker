@@ -487,3 +487,60 @@ Deno.test("suppression, çöp domain ve extraSkippedPairs filtreleri", () => {
   });
   assertEq(r.pick?.addr, "tech@good-co.com", "çöp, engelli ve duplicate atlanıp geçerli mail seçilmeli");
 });
+
+Deno.test("followup mod: ilk maili 7 günden eski gemileri atlar, 6 günlük taze gemiye atar", () => {
+  const now = istanbulDate("2026-12-15T12:00:00");
+
+  const eightDaysOld = makeVessel({
+    mmsi: "271000070",
+    emails: [
+      { value: "first@eight-days.com", type: "Satın alma" },
+      { value: "second@eight-days.com", type: "Teknik" },
+    ],
+  });
+  const fourMonthsOld = makeVessel({
+    mmsi: "271000071",
+    emails: [
+      { value: "first@old-legacy.com", type: "Satın alma" },
+      { value: "second@old-legacy.com", type: "Teknik" },
+    ],
+  });
+  const sixDaysFresh = makeVessel({
+    mmsi: "271000072",
+    emails: [
+      { value: "first@fresh-six.com", type: "Satın alma" },
+      { value: "second@fresh-six.com", type: "Teknik" },
+    ],
+  });
+
+  const logs: SentOutreachLog[] = [
+    // 8 gün önce ilk mail (hatta bugün sabah bir takip gitmiş olsa bile ilk mail > 7 gün olduğu için durmalı)
+    { mmsi: eightDaysOld.mmsi, recipient_email: "first@eight-days.com", sent_at: "2026-12-07T08:00:00+03:00" },
+    // 4 ay önce ilk mail
+    { mmsi: fourMonthsOld.mmsi, recipient_email: "first@old-legacy.com", sent_at: "2026-07-15T10:00:00+03:00" },
+    // 6 gün önce ilk mail
+    { mmsi: sixDaysFresh.mmsi, recipient_email: "first@fresh-six.com", sent_at: "2026-12-09T13:00:00+03:00" },
+  ];
+
+  // Sadece 8 günlük ve 4 aylık varsa takip atmaz
+  const onlyOld = selectNextOutreachCandidate({
+    mode: "followup",
+    vessels: [eightDaysOld, fourMonthsOld],
+    sentLogs: logs,
+    suppression: emptySuppression,
+    now,
+  });
+  assertEq(onlyOld.pick, null, "ilk maili 7 günden eski gemiye takip gitmemeli");
+  if (!onlyOld.pick) assertEq(onlyOld.skipped, "no_followup_due", "7 gün dışı sebep");
+
+  // 6 günlük taze gemi seçilir
+  const withFresh = selectNextOutreachCandidate({
+    mode: "followup",
+    vessels: [eightDaysOld, fourMonthsOld, sixDaysFresh],
+    sentLogs: logs,
+    suppression: emptySuppression,
+    now,
+  });
+  assertEq(withFresh.pick?.vessel.mmsi, sixDaysFresh.mmsi, "6 günlük gemi seçilmeli");
+  assertEq(withFresh.pick?.addr, "second@fresh-six.com", "2. adres seçilmeli");
+});

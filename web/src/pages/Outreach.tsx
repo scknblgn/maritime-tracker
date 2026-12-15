@@ -54,9 +54,27 @@ interface OutreachCandidate {
 
 
 type SortKey = "vessel" | "imo" | "company" | "contact" | "email" | "confidence" | "status";
-type StatusFilter = "all" | "ready" | "sent" | "failed";
+type StatusFilter = "pending" | "ready" | "sent" | "failed" | "all";
+type SentRange = "new_system" | "today" | "7d" | "30d" | "all_time";
 
 const PAGE_STEP = 100;
+const NEW_SYSTEM_CUTOFF_MS = new Date("2026-12-14T00:00:00+03:00").getTime();
+
+function getSentRangeCutoffMs(range: SentRange): number | null {
+  if (range === "all_time") return null;
+  if (range === "new_system") return NEW_SYSTEM_CUTOFF_MS;
+  if (range === "today") {
+    const todayTr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Istanbul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    return new Date(`${todayTr}T00:00:00+03:00`).getTime();
+  }
+  const days = range === "7d" ? 7 : 30;
+  return Date.now() - days * 86_400_000;
+}
 
 interface SortableHeadProps {
   label: string;
@@ -90,8 +108,8 @@ const OutreachPage = () => {
   const [filter, setFilter] = useState("");
   const [candidates, setCandidates] = useState<OutreachCandidate[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [showSent, setShowSent] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
+  const [sentRange, setSentRange] = useState<SentRange>("new_system");
   const [sortKey, setSortKey] = useState<SortKey>("vessel");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
@@ -101,7 +119,7 @@ const OutreachPage = () => {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
       setSortKey(key);
-      setSortDir("asc");
+      setSortDir(key === "status" ? "desc" : "asc");
     }
   };
 
@@ -255,6 +273,16 @@ const OutreachPage = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const sentNewSystemCount = useMemo(
+    () =>
+      candidates.filter((c) => {
+        if (!c.alreadySent) return false;
+        const ts = c.sentAt ? new Date(c.sentAt).getTime() : 0;
+        return Number.isFinite(ts) && ts >= NEW_SYSTEM_CUTOFF_MS;
+      }).length,
+    [candidates],
+  );
+
   const sentTotalCount = useMemo(
     () => candidates.filter((c) => c.alreadySent).length,
     [candidates],
@@ -262,29 +290,37 @@ const OutreachPage = () => {
 
   const handleShowSentChange = (v: boolean | "indeterminate") => {
     const checked = Boolean(v);
-    setShowSent(checked);
-    if (checked && statusFilter === "ready") {
-      setStatusFilter("all");
-    } else if (!checked && statusFilter === "sent") {
-      setStatusFilter("all");
+    if (checked) {
+      setStatusFilter("sent");
+      setSortKey("status");
+      setSortDir("desc");
+    } else {
+      setStatusFilter("pending");
+      setSortKey("vessel");
+      setSortDir("asc");
     }
   };
 
   const handleStatusFilterChange = (next: StatusFilter) => {
     setStatusFilter(next);
     if (next === "sent") {
-      setShowSent(true);
+      setSortKey("status");
+      setSortDir("desc");
     }
   };
 
   const filtered = useMemo(() => {
     const f = filter.trim().toLowerCase();
+    const cutoffMs = getSentRangeCutoffMs(sentRange);
     const base = candidates.filter((c) => {
-      if (!showSent && statusFilter !== "sent" && c.alreadySent) return false;
-      // Durum filtresi
+      if (statusFilter === "pending" && c.alreadySent) return false;
       if (statusFilter === "sent" && !c.alreadySent) return false;
       if (statusFilter === "failed" && !(c.failedBefore && !c.alreadySent)) return false;
       if (statusFilter === "ready" && (c.alreadySent || c.failedBefore)) return false;
+      if ((statusFilter === "sent" || statusFilter === "all") && c.alreadySent && cutoffMs !== null) {
+        const ts = c.sentAt ? new Date(c.sentAt).getTime() : 0;
+        if (!Number.isFinite(ts) || ts < cutoffMs) return false;
+      }
       if (!f) return true;
       return (
         c.email.includes(f) ||
@@ -313,34 +349,29 @@ const OutreachPage = () => {
         case "email": return a.email.localeCompare(b.email) * dir;
         case "confidence": return ((a.confidence ?? -1) - (b.confidence ?? -1)) * dir;
         case "status": {
-          // Önce duruma göre, eşitse gönderildi olanlar zamanına göre sırala
+          if (statusFilter === "sent") {
+            const ta = a.sentAt ? new Date(a.sentAt).getTime() : 0;
+            const tb = b.sentAt ? new Date(b.sentAt).getTime() : 0;
+            return sortDir === "desc" ? tb - ta : ta - tb;
+          }
           const r = statusRank(a) - statusRank(b);
           if (r !== 0) return r * dir;
-          // Aynı durumdaysa: gönderildiler için tarih, diğerlerinde 0
           if (a.alreadySent && b.alreadySent) {
             const ta = a.sentAt ? new Date(a.sentAt).getTime() : 0;
             const tb = b.sentAt ? new Date(b.sentAt).getTime() : 0;
-            return (tb - ta) * dir; // en yeni önce (asc içinde bile)
+            return tb - ta;
           }
           return 0;
         }
         default: return 0;
       }
     };
-    // Eğer "Gönderildi" filtresi aktifse: tarihe göre en yeni üstte sırala
-    if (statusFilter === "sent") {
-      return [...base].sort((a, b) => {
-        const ta = a.sentAt ? new Date(a.sentAt).getTime() : 0;
-        const tb = b.sentAt ? new Date(b.sentAt).getTime() : 0;
-        return tb - ta;
-      });
-    }
     return [...base].sort(cmp);
-  }, [candidates, filter, showSent, statusFilter, sortKey, sortDir]);
+  }, [candidates, filter, statusFilter, sentRange, sortKey, sortDir]);
 
   useEffect(() => {
     setVisibleCount(PAGE_STEP);
-  }, [filter, showSent, statusFilter, sortKey, sortDir, candidates]);
+  }, [filter, statusFilter, sentRange, sortKey, sortDir, candidates]);
 
   const visibleRows = useMemo(
     () => filtered.slice(0, visibleCount),
@@ -492,22 +523,37 @@ const OutreachPage = () => {
               className="w-full sm:w-64"
             />
             <Select value={statusFilter} onValueChange={(v) => handleStatusFilterChange(v as StatusFilter)}>
-              <SelectTrigger className="w-36">
+              <SelectTrigger className="w-40">
                 <SelectValue placeholder="Durum" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Tümü</SelectItem>
+                <SelectItem value="pending">Bekleyenler</SelectItem>
                 <SelectItem value="ready">Hazır</SelectItem>
                 <SelectItem value="sent">Gönderildi</SelectItem>
                 <SelectItem value="failed">Hatalı</SelectItem>
+                <SelectItem value="all">Tümü (hepsi)</SelectItem>
               </SelectContent>
             </Select>
+            {(statusFilter === "sent" || statusFilter === "all") && (
+              <Select value={sentRange} onValueChange={(v) => setSentRange(v as SentRange)}>
+                <SelectTrigger className="w-52">
+                  <SelectValue placeholder="Gönderim tarihi" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new_system">Yeni sistem (14 Ara+)</SelectItem>
+                  <SelectItem value="today">Bugün</SelectItem>
+                  <SelectItem value="7d">Son 7 gün</SelectItem>
+                  <SelectItem value="30d">Son 30 gün</SelectItem>
+                  <SelectItem value="all_time">Tüm geçmiş (eski dahil)</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
               <Checkbox
-                checked={showSent}
+                checked={statusFilter === "sent"}
                 onCheckedChange={handleShowSentChange}
               />
-              Gönderilmişleri göster ({sentTotalCount.toLocaleString("tr-TR")})
+              Gönderilmişleri göster ({sentNewSystemCount.toLocaleString("tr-TR")} yeni / {sentTotalCount.toLocaleString("tr-TR")} toplam)
             </label>
             <Button variant="outline" size="sm" aria-label="Kuyruğu yenile" onClick={load} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -536,7 +582,7 @@ const OutreachPage = () => {
                 <SortableHead label="Kişi" k="contact" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} />
                 <SortableHead label="E-posta" k="email" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} />
                 <SortableHead label="Güven" k="confidence" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} />
-                <SortableHead label="Durum" k="status" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} />
+                <SortableHead label="Durum / Tarih" k="status" sortKey={sortKey} sortDir={sortDir} onClick={toggleSort} />
                 <TableHead className="w-20 text-right">Önizle</TableHead>
               </TableRow>
             </TableHeader>

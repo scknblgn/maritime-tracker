@@ -20,6 +20,8 @@ export const FOLLOWUP_SOFT_CAP = 40;
 export const MAX_EMAILS_PER_VESSEL_PER_DAY = 3;
 export const MAX_EMAILS_PER_DOMAIN_PER_DAY = 3;
 export const FOLLOWUP_DELAY_MS = 2 * 60 * 60 * 1000;
+export const FOLLOWUP_MAX_AGE_DAYS = 7;
+export const FOLLOWUP_MAX_AGE_MS = FOLLOWUP_MAX_AGE_DAYS * 86_400_000;
 export const ACTIVE_HOUR_START = 7; // 07:00 Istanbul dahil
 export const ACTIVE_HOUR_END = 20;  // 20:00 Istanbul hariç
 export const TZ = "Europe/Istanbul";
@@ -167,6 +169,7 @@ export function selectNextOutreachCandidate(input: {
   const sentByVessel = new Map<string, Set<string>>();
   const totalLogsByVessel = new Map<string, number>();
   const sentTodayByVessel = new Map<string, number>();
+  const firstSentAtByVessel = new Map<string, number>();
   const lastSentAtByVessel = new Map<string, number>();
   const todayEmailSet = new Set<string>();
   const domainSentToday = new Map<string, number>();
@@ -186,6 +189,11 @@ export function selectNextOutreachCandidate(input: {
     }
     vSet.add(addr);
     totalLogsByVessel.set(mmsi, (totalLogsByVessel.get(mmsi) ?? 0) + 1);
+
+    const prevFirst = firstSentAtByVessel.get(mmsi);
+    if (prevFirst === undefined || ts < prevFirst) {
+      firstSentAtByVessel.set(mmsi, ts);
+    }
 
     const prevLast = lastSentAtByVessel.get(mmsi);
     if (prevLast === undefined || ts > prevLast) {
@@ -252,6 +260,7 @@ export function selectNextOutreachCandidate(input: {
         const sentSet = sentByVessel.get(mmsi) ?? new Set<string>();
         const sentTotal = sentSet.size;
         const sentTodayForVessel = sentTodayByVessel.get(mmsi) ?? 0;
+        const firstSentAtMs = firstSentAtByVessel.get(mmsi);
         const lastSentAtMs = lastSentAtByVessel.get(mmsi);
         const etaInfo = classifyEta(v.eta, now);
         const enrichedAtMs = v.enriched_at ? new Date(v.enriched_at).getTime() : 0;
@@ -261,6 +270,7 @@ export function selectNextOutreachCandidate(input: {
           sentSet,
           sentTotal,
           sentTodayForVessel,
+          firstSentAtMs,
           lastSentAtMs,
           etaInfo,
           enrichedAtMs: Number.isFinite(enrichedAtMs) ? enrichedAtMs : 0,
@@ -273,6 +283,8 @@ export function selectNextOutreachCandidate(input: {
         return (
           item.sentTotal >= 1 &&
           item.sentTodayForVessel < MAX_EMAILS_PER_VESSEL_PER_DAY &&
+          item.firstSentAtMs !== undefined &&
+          nowMs - item.firstSentAtMs <= FOLLOWUP_MAX_AGE_MS &&
           item.lastSentAtMs !== undefined &&
           nowMs - item.lastSentAtMs >= FOLLOWUP_DELAY_MS
         );

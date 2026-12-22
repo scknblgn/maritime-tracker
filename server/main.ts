@@ -11,6 +11,7 @@ import { getSetting, loadSettings, saveSetting } from "./lib/settings.ts";
 import { aisStats, startAisCollector } from "./lib/ais-collector.ts";
 import { refreshPrograms, schedules } from "./lib/port-schedules.ts";
 import { migrateFromLegacy } from "./lib/migrate.ts";
+import { searchBudget, settingsUsageStore } from "./lib/search-budget.ts";
 import { ensureSchema } from "./lib/schema-migrate.ts";
 import { backfillCompaniesFromDb, cleanupJunkEmailsFromDb } from "./lib/company-store.ts";
 import { syncMrvFromEmsa } from "./lib/mrv-import.ts";
@@ -142,6 +143,7 @@ async function startBackground() {
     }
   }
   logSetupCodeIfNeeded();
+  await searchBudget.load(settingsUsageStore(db)).catch((e) => console.warn("[search-budget]", e));
 
   if (getSetting("DAILY_REPORT_ENABLED") === undefined) {
     await saveSetting(db, "DAILY_REPORT_ENABLED", "true").catch((e) =>
@@ -186,7 +188,7 @@ async function startBackground() {
   setInterval(refreshPrograms, 30 * 60_000);
   if (!aisStarted) console.warn("[ais] AISSTREAM_API_KEY yok, toplayıcı bekliyor");
 
-  every(10 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
+  every(30 * 60_000, "auto-enrich", () => callFunction("auto-enrich"), "AUTO_ENRICH_ENABLED");
   every(
     15 * 60_000,
     "auto-send-outreach",
@@ -214,7 +216,7 @@ async function startBackground() {
 }
 
 function statusInfo() {
-  return { ais: aisStats, jobs: jobState, time: new Date().toISOString() };
+  return { ais: aisStats, geminiSearch: searchBudget.snapshot(), jobs: jobState, time: new Date().toISOString() };
 }
 
 // ---------- HTTP ----------

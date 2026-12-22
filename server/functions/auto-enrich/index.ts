@@ -3,6 +3,7 @@ import { isStaleEta } from "../../shared/eta.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.104.0";
 import { findCachedCompany } from "../../lib/company-store.ts";
 import { lookupMrvVessel, validImo } from "../../lib/mrv-import.ts";
+import { searchBudget, settingsUsageStore } from "../../lib/search-budget.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,7 +12,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const BATCH_SIZE = 2;
+const BATCH_SIZE = 1;
 const LOCAL_MATCH_LIMIT = 20;
 
 export default (async (req: Request) => {
@@ -119,6 +120,15 @@ export default (async (req: Request) => {
     return Response.json({
       localMatched,
       skipped: "Gemini API anahtarı eksik.",
+    }, { headers: corsHeaders });
+  }
+
+  await searchBudget.load(settingsUsageStore(supabase));
+  const budget = searchBudget.snapshot();
+  if (budget.remaining <= 0) {
+    return Response.json({
+      localMatched,
+      skipped: `Günlük Google arama sınırı doldu (${budget.used}/${budget.limit}).`,
     }, { headers: corsHeaders });
   }
 

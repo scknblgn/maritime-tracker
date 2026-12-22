@@ -11,6 +11,7 @@ import {
   normalizeWebsiteUrl,
 } from "../../lib/website-crawler.ts";
 import { normalizeWhatsappNumber } from "../../shared/whatsapp.ts";
+import { countSearchQueries, searchBudget, settingsUsageStore } from "../../lib/search-budget.ts";
 import {
   findCachedCompany,
   isLikelyOffshoreShell,
@@ -56,6 +57,7 @@ type Field = typeof fields[number];
 type Candidate = {
   content?: { parts?: { text?: string; thought?: boolean }[] };
   groundingMetadata?: {
+    webSearchQueries?: string[];
     groundingChunks?: { web?: { uri?: string } }[];
     groundingSupports?: {
       segment?: { partIndex?: number; text?: string };
@@ -107,6 +109,11 @@ async function search(
     generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
   }
 
+  if (!(await searchBudget.reserve())) {
+    const { used, limit } = searchBudget.snapshot();
+    throw new SearchLimitError(`Günlük Google arama sınırı doldu (${used}/${limit}). Yarın devam eder.`);
+  }
+
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
     {
@@ -120,13 +127,25 @@ async function search(
       signal: AbortSignal.timeout(45000),
     },
   );
-  if (!res.ok) throw new GeminiError(res.status);
-  return (await res.json()).candidates?.[0] ?? {};
+  if (!res.ok) {
+    await searchBudget.settle(0);
+    throw new GeminiError(res.status);
+  }
+  const candidate: Candidate = (await res.json()).candidates?.[0] ?? {};
+  await searchBudget.settle(countSearchQueries(candidate.groundingMetadata?.webSearchQueries));
+  return candidate;
 }
 
 class GeminiError extends Error {
-  constructor(readonly status: number) {
-    super(`Gemini araması başarısız (HTTP ${status}).`);
+  constructor(readonly status: number, message = `Gemini araması başarısız (HTTP ${status}).`) {
+    super(message);
+  }
+}
+
+// 429 taşır: toplu tarama da bu durumda durur
+class SearchLimitError extends GeminiError {
+  constructor(message: string) {
+    super(429, message);
   }
 }
 
@@ -345,6 +364,11 @@ export default async function handler(req: Request) {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
+  try {
+    await searchBudget.load(settingsUsageStore(db));
+  } catch (e) {
+    return reply({ error: e instanceof Error ? e.message : String(e) }, 503);
+  }
   const { data: vessel, error } = await db.from("vessels").select(
     "mmsi,imo,name,flag,manager,owner,doc_company,owner_country,company_website,company_phone,company_whatsapp,company_address,emails",
   ).eq("mmsi", mmsi).maybeSingle();
@@ -608,6 +632,8 @@ export default async function handler(req: Request) {
         contactError = err instanceof GeminiError
           ? err.message
           : "Firma e-posta aramasına ulaşılamadı.";
+        // Araştırma yarım kaldı: gemi 7 gün beklemeden yeniden sıraya girsin
+        if (err instanceof SearchLimitError) delete updates.enriched_at;
         if (
           err instanceof GeminiError && [401, 403, 429].includes(err.status)
         ) break;

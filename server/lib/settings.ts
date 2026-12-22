@@ -28,7 +28,13 @@ export const SETTINGS: SettingSpec[] = [
     help: "Drive'daki yedekler bununla şifrelenir. Kaybederseniz yedekler açılamaz; güvenli bir yere kaydedin.",
     kind: "secret",
   },
-  { key: "AUTO_ENRICH_ENABLED", label: "Otomatik firma bilgisi çekme", help: "Gemini ile 10 dakikada bir, en fazla 2 gemi (+ ücretsiz yerel eşleştirme)", kind: "flag" },
+  { key: "AUTO_ENRICH_ENABLED", label: "Otomatik firma bilgisi çekme", help: "Gemini ile 30 dakikada bir, en fazla 1 gemi (+ ücretsiz yerel eşleştirme)", kind: "flag" },
+  {
+    key: "GEMINI_DAILY_SEARCH_LIMIT",
+    label: "Günlük Google arama sınırı",
+    help: "Boşsa 100. 0 yazarsanız ücretli aramalar durur. Google ayda ilk 5.000 aramayı ücretsiz verir; sayaç yaklaşıktır, faturadaki sayı daha yüksek olabilir.",
+    kind: "text",
+  },
   {
     key: "AUTO_SEND_ENABLED",
     label: "Otomatik mail gönderimi",

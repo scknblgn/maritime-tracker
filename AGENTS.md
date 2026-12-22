@@ -32,12 +32,15 @@ Tanım: `deploy/docker-compose.yml`.
 - `server/main.ts`: eski Supabase Edge Function'larını `/functions/v1/<ad>` altında çalıştırır,
   zamanlanmış işleri yürütür, `/auth/*` (giriş), `/admin` (Ayarlar) ve `/status` sayfalarını sunar.
 - Zamanlanmış işler (`server/main.ts`):
-  - `auto-enrich`: her 10 dakikada bir en fazla 2 gemi (`AUTO_ENRICH_ENABLED`).
+  - `auto-enrich`: her 30 dakikada bir en fazla 1 gemi (`AUTO_ENRICH_ENABLED`).
   - `auto-send-outreach`: her 15 dakikada bir yeni gemilere ilk mail (`mode: "primary"`, `AUTO_SEND_ENABLED`).
   - `auto-send-followups`: her 15 dakikada bir kontrol eder; yalnızca ilk maili son 7 gün içinde atılmış gemilerin diğer adreslerine ilk mailden 2 saat sonra günde en fazla 3/gemi ve kurumsal domain başı max 3/gün mail atar (`mode: "followup"`, `AUTO_SEND_ENABLED`). Çalışma saatleri 07:00–20:00 (İstanbul), günlük toplam üst sınır 80.
   - `daily-summary-email`: her sabah 09:00'da dünün gemi ve mail özetini gönderir (`DAILY_REPORT_ENABLED`).
   - `mrv-auto-sync`: günde bir kontrol edip 30 günde bir EMSA THETIS-MRV listesini günceller.
   - `cleanup-old-vessels`: saatlik; 7 gündür görülmeyen gemileri `vessels` tablosundan temizler (`vessel_visits` geçmişi silinmez).
+- Google Arama maliyeti: Gemini 3 her arama sorgusunu ayrı ücretlendirir (ayda ilk 5.000 ücretsiz). Bütün aramalar
+  `server/lib/search-budget.ts` içindeki günlük sınırdan geçer (`GEMINI_DAILY_SEARCH_LIMIT`, varsayılan 100). Yeni bir
+  `google_search` çağrısı eklerken bu sınırı atlamayın; sayaç `/status` sayfasında `geminiSearch` altında görünür.
 - `server/lib/schema-migrate.ts`: sunucu açılışında `ensureSchema()` ile yeni tablo ve sütunları geriye uyumlu şekilde ekler.
 - `server/functions/`: Supabase'den alınan fonksiyonlar, uyarlamalarla. Orijinalleri `server/supabase-original/`.
 - `web/`: React + Vite arayüzü. Supabase JS istemcisi kullanılmaya devam eder ama aynı alan adındaki PostgREST'e bağlanır.
